@@ -43,13 +43,16 @@ WARMUP = 30
 PRESEED = 10
 
 
+LR, SCHEDULE = 1e-3, "constant"      # the paper recipe; --lr / --schedule override
+
+
 def _cfg(pde, grid, batch, epochs, rollout, eval_steps):
     # Cahn-Hilliard coarsens rapidly from fresh ICs; pre-seeding on developed states
     # mismatches eval and regresses the bounded models to the floor -> preseed off.
     preseed = 0 if pde == "cahn_hilliard" else PRESEED
     return EmuConfig(pde=pde, grid_size=grid, rollout_steps=rollout,
                      eval_steps=eval_steps, epochs=epochs, batch=batch,
-                     warmup_epochs=WARMUP, preseed_steps=preseed)
+                     warmup_epochs=WARMUP, preseed_steps=preseed, lr=LR, schedule=SCHEDULE)
 
 
 def stats_markdown(pde, results, cfg, seeds):
@@ -247,10 +250,17 @@ def main():
     ap.add_argument("--force", action="store_true", help="recompute cells already on disk")
     ap.add_argument("--allow-cpu", action="store_true",
                     help="permit the CPU backend (results are NOT comparable to GPU runs)")
+    ap.add_argument("--seed-start", type=int, default=0,
+                    help="first seed when --seeds > 1 (extra seeds: --seed-start 5 --seeds 5)")
+    ap.add_argument("--lr", type=float, default=1e-3, help="peak learning rate")
+    ap.add_argument("--schedule", default="constant", choices=["constant", "cosine"])
     args = ap.parse_args()
 
+    global LR, SCHEDULE
+    LR, SCHEDULE = args.lr, args.schedule
     env.require_gpu("bench_all", allow_cpu=args.allow_cpu)
-    seeds = (42,) if args.seeds <= 1 else tuple(range(args.seeds))
+    seeds = ((42,) if args.seeds <= 1 and args.seed_start == 0
+             else tuple(range(args.seed_start, args.seed_start + args.seeds)))
     archs = args.archs.split(",") if args.archs else None
     manifest = []
     common = dict(seeds=seeds, epochs=args.epochs, grid=args.grid, batch=args.batch,

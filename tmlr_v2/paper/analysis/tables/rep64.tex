@@ -1,0 +1,19 @@
+\begin{tabular}{@{}l rrrrrrrr@{}}
+\toprule
+Model & AD & SW & Wave & CH & NS & GS & Nag. & FHN \\
+\midrule
+PI-NCA & \textbf{$7.4\!\times\!10^{-4}$} & \textbf{0.0033} & 0.0072 & 0.39 & 0.67 & 0.45 & 0.38$^{*}$ & 0.99 \\
+MC-PI-NCA & 0.0026 & 0.012 & 0.0072 & 0.36 & 0.67 & 0.38 & 0.38 & 0.99 \\
+PI-NCA+B & 0.0016 & 0.014 & 0.0074 & 0.40 & 0.67 & 0.22 & 0.38 & 0.99 \\
+MS-PI-NCA & $8.5\!\times\!10^{-4}$ & 0.012 & 0.0073 & \textbf{0.35} & 0.61 & 0.53 & 0.38$^{*}$ & 0.99 \\
+MS-PI-NCA+B & 0.0017 & 0.011 & 0.0080 & 0.36 & 0.61 & 0.18 & 0.38 & 0.99 \\
+SF-PI-NCA & 0.0034 & 0.0051 & 0.0072 & 0.41 & \textbf{0.36} & 0.35 & 0.38 & 0.99 \\
+NCA & 0.0042 & 0.011 & 0.0097 & 3.0 & 5.4 & 1.7 & 0.073$^{*}$ & \textbf{0.036} \\
+FNO-S & 0.014 & 0.0081 & 0.0071 & 5.4 & 0.41 & 0.51 & \textbf{0.066} & 0.18 \\
+FNO & 0.0022 & 0.0056 & \textbf{0.0069} & 23 & 0.37 & \textbf{0.17} & 0.081$^{*}$ & 0.093 \\
+\midrule
+\multicolumn{9}{@{}l}{\emph{Same nine models at $48^2$ (5 seeds), same estimator; winner among these nine:}} \\
+Winner at $48^2$ & FNO & PI-NCA & FNO & MS-PI-NCA+B & FNO & FNO & NCA & NCA \\
+Winner at $64^2$ & PI-NCA & PI-NCA & FNO & MS-PI-NCA & SF-PI-NCA & FNO & FNO-S & NCA \\
+\bottomrule
+\end{tabular}

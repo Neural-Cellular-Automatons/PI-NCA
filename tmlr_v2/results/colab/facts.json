@@ -1,0 +1,589 @@
+{
+ "hwcheck": {
+  "orig": [
+   0.007994650455657393,
+   0.0046773825015407056
+  ],
+  "new": [
+   0.007994531249999999,
+   0.00467998625
+  ]
+ },
+ "controls": [
+  {
+   "pde": "shallow_water",
+   "label": "FINN-style vs PI-NCA",
+   "a": "finn",
+   "b": "pi_nca",
+   "n_seeds": 5,
+   "mean_a": 0.0085082695,
+   "mean_b": 0.007087722682626918,
+   "sd_a": 0.000839846386394746,
+   "sd_b": 0.0016634279424418974,
+   "ratio": 0.8330392781548489,
+   "ratio_ci": [
+    0.6999489392770892,
+    0.9424651685956366
+   ],
+   "k": 0,
+   "p_seed": 0.0625
+  },
+  {
+   "pde": "shallow_water",
+   "label": "flux head on FNO",
+   "a": "fno_flux",
+   "b": "fno",
+   "n_seeds": 5,
+   "mean_a": 0.006257473750000001,
+   "mean_b": 0.008685507427435369,
+   "sd_a": 0.0009249762794327657,
+   "sd_b": 0.001225584049134562,
+   "ratio": 1.3880213924086167,
+   "ratio_ci": [
+    1.2702502365229211,
+    1.548973275509514
+   ],
+   "k": 5,
+   "p_seed": 0.0625
+  },
+  {
+   "pde": "shallow_water",
+   "label": "flux head on ResNet-S",
+   "a": "resnet_iso_flux",
+   "b": "resnet_iso",
+   "n_seeds": 5,
+   "mean_a": 0.008674586250000001,
+   "mean_b": 0.01204047080827877,
+   "sd_a": 0.0017127304840419016,
+   "sd_b": 0.002422584093289792,
+   "ratio": 1.3880167262477525,
+   "ratio_ci": [
+    1.1123640076416232,
+    1.840062079020421
+   ],
+   "k": 5,
+   "p_seed": 0.0625
+  },
+  {
+   "pde": "shallow_water",
+   "label": "flux head on U-Net-S",
+   "a": "unet_iso_flux",
+   "b": "unet_iso",
+   "n_seeds": 5,
+   "mean_a": 0.00773496575,
+   "mean_b": 0.011055656347889454,
+   "sd_a": 0.0014383706726681666,
+   "sd_b": 0.002495869036390777,
+   "ratio": 1.4293090241400814,
+   "ratio_ci": [
+    1.1923730724067076,
+    1.841124644227801
+   ],
+   "k": 5,
+   "p_seed": 0.0625
+  },
+  {
+   "pde": "shallow_water",
+   "label": "divergence vs per-field projection",
+   "a": "pi_nca",
+   "b": "resid_meanproj",
+   "n_seeds": 5,
+   "mean_a": 0.007087722682626918,
+   "mean_b": 0.021843163500000002,
+   "sd_a": 0.0016634279424418974,
+   "sd_b": 0.006183484383978927,
+   "ratio": 3.081831002437624,
+   "ratio_ci": [
+    2.3756209906127097,
+    4.029350897375214
+   ],
+   "k": 5,
+   "p_seed": 0.0625
+  },
+  {
+   "pde": "shallow_water",
+   "label": "per-field vs lumped projection",
+   "a": "resid_meanproj",
+   "b": "pi_nca_lumped",
+   "n_seeds": 5,
+   "mean_a": 0.021843163500000002,
+   "mean_b": 0.020718643000000002,
+   "sd_a": 0.006183484383978927,
+   "sd_b": 0.01169934988198642,
+   "ratio": 0.9485184231670472,
+   "ratio_ci": [
+    0.5973724518023731,
+    1.4215749435796727
+   ],
+   "k": 2,
+   "p_seed": 0.75
+  },
+  {
+   "pde": "shallow_water",
+   "label": "PI-NCA vs lumped",
+   "a": "pi_nca",
+   "b": "pi_nca_lumped",
+   "n_seeds": 5,
+   "mean_a": 0.007087722682626918,
+   "mean_b": 0.020718643000000002,
+   "sd_a": 0.0016634279424418974,
+   "sd_b": 0.01169934988198642,
+   "ratio": 2.9231734828994558,
+   "ratio_ci": [
+    1.7236115954687525,
+    4.566745281296227
+   ],
+   "k": 5,
+   "p_seed": 0.0625
+  },
+  {
+   "pde": "cahn_hilliard",
+   "label": "FINN-style vs PI-NCA",
+   "a": "finn",
+   "b": "pi_nca",
+   "n_seeds": 5,
+   "mean_a": 0.29131827499999996,
+   "mean_b": 0.5313151180744171,
+   "sd_a": 0.10663900561995363,
+   "sd_b": 0.050060259748899084,
+   "ratio": 1.8238303727235003,
+   "ratio_ci": [
+    1.3941608153698821,
+    2.4610074301181495
+   ],
+   "k": 5,
+   "p_seed": 0.0625
+  },
+  {
+   "pde": "cahn_hilliard",
+   "label": "flux head on FNO",
+   "a": "fno_flux",
+   "b": "fno",
+   "n_seeds": 5,
+   "mean_a": 0.7089182,
+   "mean_b": 0.6517533496022224,
+   "sd_a": 0.04451307954995148,
+   "sd_b": 0.011078929653299834,
+   "ratio": 0.9193632630707215,
+   "ratio_ci": [
+    0.8785912286021694,
+    0.9595836929932774
+   ],
+   "k": 0,
+   "p_seed": 0.0625
+  },
+  {
+   "pde": "cahn_hilliard",
+   "label": "flux head on ResNet-S",
+   "a": "resnet_iso_flux",
+   "b": "resnet_iso",
+   "n_seeds": 5,
+   "mean_a": 0.55452815,
+   "mean_b": 0.5742554917931557,
+   "sd_a": 0.05034548281890594,
+   "sd_b": 0.05737887217206147,
+   "ratio": 1.0355750051519579,
+   "ratio_ci": [
+    0.9444831671866729,
+    1.1375367985035791
+   ],
+   "k": 3,
+   "p_seed": 0.5625
+  },
+  {
+   "pde": "cahn_hilliard",
+   "label": "flux head on U-Net-S",
+   "a": "unet_iso_flux",
+   "b": "unet_iso",
+   "n_seeds": 5,
+   "mean_a": 0.580817325,
+   "mean_b": 0.6172880381345749,
+   "sd_a": 0.2370064916087743,
+   "sd_b": 0.12384458171900595,
+   "ratio": 1.0627920545148595,
+   "ratio_ci": [
+    0.8907791958528873,
+    1.234888810756451
+   ],
+   "k": 4,
+   "p_seed": 0.5625
+  },
+  {
+   "pde": "cahn_hilliard",
+   "label": "divergence vs per-field projection",
+   "a": "pi_nca",
+   "b": "resid_meanproj",
+   "n_seeds": 5,
+   "mean_a": 0.5313151180744171,
+   "mean_b": 0.5638838749999999,
+   "sd_a": 0.050060259748899084,
+   "sd_b": 0.0321485212655652,
+   "ratio": 1.0612983817279995,
+   "ratio_ci": [
+    0.9816802050583537,
+    1.149322459588161
+   ],
+   "k": 3,
+   "p_seed": 0.3125
+  },
+  {
+   "pde": "cahn_hilliard",
+   "label": "MS-PI-NCA+B vs FINN-style",
+   "a": "bounded_multiscale_nca",
+   "b": "finn",
+   "n_seeds": 5,
+   "mean_a": 0.3591023623943329,
+   "mean_b": 0.29131827499999996,
+   "sd_a": 0.02978185900389328,
+   "sd_b": 0.10663900561995363,
+   "ratio": 0.8112402075486801,
+   "ratio_ci": [
+    0.619304301930181,
+    1.0458077504805867
+   ],
+   "k": 1,
+   "p_seed": 0.25
+  },
+  {
+   "pde": "cahn_hilliard",
+   "label": "PI-NCA+B vs FINN-style",
+   "a": "bounded_cons_nca",
+   "b": "finn",
+   "n_seeds": 5,
+   "mean_a": 0.37705437690019605,
+   "mean_b": 0.29131827499999996,
+   "sd_a": 0.024749568290131373,
+   "sd_b": 0.10663900561995363,
+   "ratio": 0.7726160809879953,
+   "ratio_ci": [
+    0.5554531799679513,
+    1.0131066368141814
+   ],
+   "k": 1,
+   "p_seed": 0.125
+  }
+ ],
+ "control_rows": {
+  "shallow_water": {
+   "finn": {
+    "mean": 0.0085082695,
+    "sd": 0.000839846386394746,
+    "params": 5312,
+    "drift": 7.50735e-08
+   },
+   "resnet_iso_flux": {
+    "mean": 0.008674586250000001,
+    "sd": 0.0017127304840419016,
+    "params": 5640,
+    "drift": 2.99933e-08
+   },
+   "unet_iso_flux": {
+    "mean": 0.00773496575,
+    "sd": 0.0014383706726681666,
+    "params": 7556,
+    "drift": 4.24873e-08
+   },
+   "resid_meanproj": {
+    "mean": 0.021843163500000002,
+    "sd": 0.006183484383978927,
+    "params": 5184,
+    "drift": 5.70385e-07
+   },
+   "pi_nca_lumped": {
+    "mean": 0.020718643000000002,
+    "sd": 0.01169934988198642,
+    "params": 5184,
+    "drift": 3.07352e-07
+   },
+   "fno_flux": {
+    "mean": 0.006257473750000001,
+    "sd": 0.0009249762794327657,
+    "params": 593070,
+    "drift": 3.99937e-08
+   }
+  },
+  "cahn_hilliard": {
+   "finn": {
+    "mean": 0.29131827499999996,
+    "sd": 0.10663900561995363,
+    "params": 4672,
+    "drift": 1.04922
+   },
+   "resnet_iso_flux": {
+    "mean": 0.55452815,
+    "sd": 0.05034548281890594,
+    "params": 5376,
+    "drift": 2.19598
+   },
+   "unet_iso_flux": {
+    "mean": 0.580817325,
+    "sd": 0.2370064916087743,
+    "params": 7468,
+    "drift": 2.27104
+   },
+   "resid_meanproj": {
+    "mean": 0.5638838749999999,
+    "sd": 0.0321485212655652,
+    "params": 4544,
+    "drift": 7.27169
+   },
+   "pi_nca_lumped": {
+    "mean": 0.5627170749999999,
+    "sd": 0.03351765037430372,
+    "params": 4544,
+    "drift": 7.18004
+   },
+   "fno_flux": {
+    "mean": 0.7089182,
+    "sd": 0.04451307954995148,
+    "params": 592922,
+    "drift": 0.21999
+   }
+  }
+ },
+ "bounds": {},
+ "bounds_cmp": [],
+ "more_seeds": [
+  {
+   "pde": "adv_diff",
+   "a": "pi_nca",
+   "b": "fno",
+   "n_seeds": 10,
+   "mean_a": 0.0016418190554009491,
+   "mean_b": 0.0014458407224523827,
+   "sd_a": 0.0006538857502308609,
+   "sd_b": 0.0003802872322098383,
+   "ratio": 0.8806334155375566,
+   "ratio_ci": [
+    0.6578192649246235,
+    1.1783738800757209
+   ],
+   "k": 5,
+   "p_seed": 0.482421875
+  }
+ ],
+ "sweep": {
+  "adv_diff": {
+   "pi_nca": {
+    "0.003:constant": 0.001289495,
+    "0.001:constant": 0.001278906835068483
+   },
+   "unet": {
+    "0.003:constant": 0.0022416137500000004,
+    "0.001:constant": 0.0037402140733320266
+   },
+   "resnet_iso": {
+    "0.003:constant": 0.01061063125,
+    "0.001:constant": 0.010432837414555252
+   },
+   "fno": {
+    "0.003:constant": 0.0025097237499999998,
+    "0.001:constant": 0.001273310263059102
+   }
+  },
+  "cahn_hilliard": {
+   "bounded_cons_nca": {
+    "0.003:constant": 0.3169985,
+    "0.001:constant": 0.3957642540335655
+   },
+   "bounded_multiscale_nca": {
+    "0.003:constant": 0.361402625,
+    "0.001:constant": 0.3955753333866596
+   },
+   "fno": {
+    "0.003:constant": 0.5857905,
+    "0.001:constant": 0.6477548778057098
+   },
+   "resnet": {
+    "0.003:constant": 0.37092525,
+    "0.001:constant": 0.48258570954203606
+   }
+  },
+  "shallow_water": {
+   "pi_nca": {
+    "0.003:constant": 0.00851888,
+    "0.001:constant": 0.0046773825015407056
+   },
+   "mc_flux_nca": {
+    "0.003:constant": 0.00694040625,
+    "0.001:constant": 0.0072665727930143476
+   },
+   "unet": {
+    "0.003:constant": 0.04873925,
+    "0.001:constant": 0.007654235843801871
+   },
+   "resnet_iso": {
+    "0.003:constant": 0.020393275,
+    "0.001:constant": 0.016307897749356925
+   },
+   "fno": {
+    "0.003:constant": 0.008662458750000001,
+    "0.001:constant": 0.009023186867125332
+   }
+  }
+ },
+ "stress": {
+  "plain_nca": {
+   "fail": 1.0,
+   "median": 58.5,
+   "out_of_range": 0.0,
+   "params": 6784
+  },
+  "pi_nca": {
+   "fail": 1.0,
+   "median": 62.0,
+   "out_of_range": 0.0,
+   "params": 4576
+  },
+  "multiscale_flux_nca": {
+   "fail": 1.0,
+   "median": 60.5,
+   "out_of_range": 0.0,
+   "params": 5520
+  },
+  "bounded_multiscale_nca": {
+   "fail": 0.0,
+   "median": 96.0,
+   "out_of_range": 0.0,
+   "params": 5520
+  },
+  "abl_proj_uniform": {
+   "fail": 0.0,
+   "median": 96.0,
+   "out_of_range": 0.0,
+   "params": 5520
+  },
+  "abl_proj_headroom": {
+   "fail": 0.0,
+   "median": 96.0,
+   "out_of_range": 0.0,
+   "params": 5520
+  },
+  "fno": {
+   "fail": 1.0,
+   "median": 73.0,
+   "out_of_range": 0.0,
+   "params": 592897
+  },
+  "resnet": {
+   "fail": 1.0,
+   "median": 66.0,
+   "out_of_range": 0.0,
+   "params": 74336
+  },
+  "unet": {
+   "fail": 1.0,
+   "median": 69.0,
+   "out_of_range": 0.0,
+   "params": 265104
+  },
+  "identity": {
+   "fail": 0.0,
+   "median": 96.0,
+   "out_of_range": 0.0,
+   "params": 1
+  },
+  "bounded_cons_nca": {
+   "fail": 0.0,
+   "median": 96.0,
+   "out_of_range": 0.0,
+   "params": 4576
+  },
+  "pi_nca_lim": {
+   "fail": 0.0,
+   "median": 96.0,
+   "out_of_range": 0.0,
+   "params": 4576
+  },
+  "ms_pi_nca_lim": {
+   "fail": 0.0,
+   "median": 96.0,
+   "out_of_range": 0.0,
+   "params": 5520
+  },
+  "plain_nca_clip": {
+   "fail": 0.0,
+   "median": 96.0,
+   "out_of_range": 0.0,
+   "params": 6784
+  },
+  "plain_nca_cliprest": {
+   "fail": 0.0,
+   "median": 96.0,
+   "out_of_range": 0.0,
+   "params": 6784
+  },
+  "resnet_iso_clip": {
+   "fail": 0.0,
+   "median": 96.0,
+   "out_of_range": 0.0,
+   "params": 5364
+  },
+  "resnet_iso_cliprest": {
+   "fail": 0.0,
+   "median": 96.0,
+   "out_of_range": 0.0,
+   "params": 5364
+  },
+  "unet_iso_clip": {
+   "fail": 0.0,
+   "median": 96.0,
+   "out_of_range": 0.0,
+   "params": 7464
+  },
+  "unet_iso_cliprest": {
+   "fail": 0.0,
+   "median": 96.0,
+   "out_of_range": 0.0,
+   "params": 7464
+  },
+  "fno_small_clip": {
+   "fail": 0.0,
+   "median": 96.0,
+   "out_of_range": 0.0,
+   "params": 8433
+  },
+  "fno_small_cliprest": {
+   "fail": 0.0,
+   "median": 96.0,
+   "out_of_range": 0.0,
+   "params": 8433
+  },
+  "resnet_clip": {
+   "fail": 0.0,
+   "median": 96.0,
+   "out_of_range": 0.0,
+   "params": 74336
+  },
+  "resnet_cliprest": {
+   "fail": 0.0,
+   "median": 96.0,
+   "out_of_range": 0.0,
+   "params": 74336
+  },
+  "unet_clip": {
+   "fail": 0.0,
+   "median": 96.0,
+   "out_of_range": 0.0,
+   "params": 265104
+  },
+  "unet_cliprest": {
+   "fail": 0.0,
+   "median": 96.0,
+   "out_of_range": 0.0,
+   "params": 265104
+  },
+  "fno_clip": {
+   "fail": 0.0,
+   "median": 96.0,
+   "out_of_range": 0.0,
+   "params": 592897
+  },
+  "fno_cliprest": {
+   "fail": 0.0,
+   "median": 96.0,
+   "out_of_range": 0.0,
+   "params": 592897
+  }
+ }
+}

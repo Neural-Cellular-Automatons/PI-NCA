@@ -1,0 +1,31 @@
+\begin{tabular}{@{}l l r r r r@{}}
+\toprule
+Phenomenon & Model & $10^{-3}$ const.\ (paper) & $3\times10^{-3}$ const. & $10^{-3}$ cosine & Best / paper \\
+\midrule
+Adv.--diff. & FNO & \textbf{0.00127} & 0.00251 & 0.00128 & 1.00 \\
+Adv.--diff. & PI-NCA & \textbf{0.00128} & 0.00129 & 0.00160 & 1.00 \\
+Adv.--diff. & U-Net & 0.00374 & \textbf{0.00224} & 0.00264 & 0.60 \\
+Adv.--diff. & ResNet & 0.00409 & \textbf{0.00405} & 0.00466 & 0.99 \\
+Adv.--diff. & ResNet-S & 0.0104 & 0.0106 & \textbf{0.00504} & 0.48 \\
+Cahn--Hilliard & MS-PI-NCA+B & 0.396 & \textbf{0.361} & 0.410 & 0.91 \\
+Cahn--Hilliard & PI-NCA+B & 0.396 & \textbf{0.317} & 0.396 & 0.80 \\
+Cahn--Hilliard & ResNet & 0.483 & \textbf{0.371} & 0.529 & 0.77 \\
+Cahn--Hilliard & FNO & 0.648 & \textbf{0.586} & 0.723 & 0.90 \\
+Shallow water & PI-NCA & \textbf{0.00468} & 0.00852 & 0.00624 & 1.00 \\
+Shallow water & MC-PI-NCA & 0.00727 & 0.00694 & \textbf{0.00667} & 0.92 \\
+Shallow water & U-Net & 0.00765 & 0.0487 & \textbf{0.00709} & 0.93 \\
+Shallow water & FNO & 0.00902 & \textbf{0.00866} & 0.00871 & 0.96 \\
+Shallow water & ResNet-S & 0.0163 & 0.0204 & \textbf{0.0116} & 0.71 \\
+Heat & MC-PI-NCA & \textbf{0.00257} & 0.00262 & 0.00341 & 1.00 \\
+Heat & U-Net & 0.00405 & 0.00388 & \textbf{0.00349} & 0.86 \\
+Heat & MS-PI-NCA & 0.00518 & \textbf{0.00253} & 0.00275 & 0.49 \\
+Heat & ResNet & 0.00581 & \textbf{0.00370} & 0.00507 & 0.64 \\
+Heat & ResNet-S & 0.00889 & 0.00873 & \textbf{0.00597} & 0.67 \\
+Heat & PI-NCA & 0.0135 & \textbf{0.00817} & 0.0196 & 0.60 \\
+Navier--Stokes & FNO & 0.0230 & 0.0380 & \textbf{0.0200} & 0.87 \\
+Navier--Stokes & SF-PI-NCA & 0.0260 & \textbf{0.0228} & 0.0330 & 0.88 \\
+Navier--Stokes & MS-PI-NCA & 0.238 & \textbf{0.205} & 0.251 & 0.86 \\
+Navier--Stokes & PI-NCA & 0.362 & \textbf{0.349} & 0.378 & 0.97 \\
+Navier--Stokes & NCA & 0.475 & \textbf{0.401} & 0.508 & 0.85 \\
+\bottomrule
+\end{tabular}

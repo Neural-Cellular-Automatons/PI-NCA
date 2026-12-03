@@ -1,0 +1,20 @@
+\begin{tabular}{@{}l l r l r r c r@{}}
+\toprule
+Phenomenon & Model A & Error A & Model B & Error B & B / A [95\% CI] & Seeds A$<$B & $p_{\mathrm{seed}}$ \\
+\midrule
+Shallow water & FINN-style & 0.00851\,$\pm$\,$8.4\!\times\!10^{-4}$ & PI-NCA & 0.00709\,$\pm$\,0.00166 & \textbf{0.83 [0.70, 0.94]} & 0/5 & 0.062 \\
+Shallow water & FNO + flux head & 0.00626\,$\pm$\,$9.2\!\times\!10^{-4}$ & FNO & 0.00869\,$\pm$\,0.00123 & \textbf{1.39 [1.27, 1.55]} & 5/5 & 0.062 \\
+Shallow water & ResNet-S + flux head & 0.00867\,$\pm$\,0.00171 & ResNet-S & 0.0120\,$\pm$\,0.00242 & \textbf{1.39 [1.11, 1.84]} & 5/5 & 0.062 \\
+Shallow water & U-Net-S + flux head & 0.00773\,$\pm$\,0.00144 & U-Net-S & 0.0111\,$\pm$\,0.00250 & \textbf{1.43 [1.19, 1.84]} & 5/5 & 0.062 \\
+Shallow water & PI-NCA & 0.00709\,$\pm$\,0.00166 & Mean-projected residual & 0.0218\,$\pm$\,0.00618 & \textbf{3.08 [2.38, 4.03]} & 5/5 & 0.062 \\
+Shallow water & Mean-projected residual & 0.0218\,$\pm$\,0.00618 & Lumped control & 0.0207\,$\pm$\,0.0117 & 0.95 [0.60, 1.42] & 2/5 & 0.750 \\
+Shallow water & PI-NCA & 0.00709\,$\pm$\,0.00166 & Lumped control & 0.0207\,$\pm$\,0.0117 & \textbf{2.92 [1.72, 4.57]} & 5/5 & 0.062 \\
+Cahn--Hilliard & FINN-style & 0.291\,$\pm$\,0.107 & PI-NCA & 0.531\,$\pm$\,0.0501 & \textbf{1.82 [1.39, 2.46]} & 5/5 & 0.062 \\
+Cahn--Hilliard & FNO + flux head & 0.709\,$\pm$\,0.0445 & FNO & 0.652\,$\pm$\,0.0111 & \textbf{0.92 [0.88, 0.96]} & 0/5 & 0.062 \\
+Cahn--Hilliard & ResNet-S + flux head & 0.555\,$\pm$\,0.0503 & ResNet-S & 0.574\,$\pm$\,0.0574 & 1.04 [0.94, 1.14] & 3/5 & 0.562 \\
+Cahn--Hilliard & U-Net-S + flux head & 0.581\,$\pm$\,0.237 & U-Net-S & 0.617\,$\pm$\,0.124 & 1.06 [0.89, 1.23] & 4/5 & 0.562 \\
+Cahn--Hilliard & PI-NCA & 0.531\,$\pm$\,0.0501 & Mean-projected residual & 0.564\,$\pm$\,0.0321 & 1.06 [0.98, 1.15] & 3/5 & 0.312 \\
+Cahn--Hilliard & MS-PI-NCA+B & 0.359\,$\pm$\,0.0298 & FINN-style & 0.291\,$\pm$\,0.107 & 0.81 [0.62, 1.05] & 1/5 & 0.250 \\
+Cahn--Hilliard & PI-NCA+B & 0.377\,$\pm$\,0.0247 & FINN-style & 0.291\,$\pm$\,0.107 & 0.77 [0.56, 1.01] & 1/5 & 0.125 \\
+\bottomrule
+\end{tabular}

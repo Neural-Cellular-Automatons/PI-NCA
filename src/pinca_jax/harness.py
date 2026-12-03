@@ -47,6 +47,8 @@ class EmuConfig:
                                       # physical range widened by this factor (0 = off).
                                       # An explicit output_clip always takes precedence, so
                                       # the bounding ablation (A1) is unaffected.
+    schedule: str = "constant"        # after warmup: "constant" (paper recipe) or "cosine"
+                                      # (decay to 1% of lr by the last epoch)
 
     def spec(self):
         # use the numerically stable teacher config where one exists (e.g. gray_scott)
@@ -131,7 +133,12 @@ def train_emulator(model_ctor, cfg: EmuConfig, verbose=False, init_params=None):
     params = model.init(ik, dummy) if init_params is None else init_params
 
     # LR warmup then constant (matches the originals' warmup_epochs/warmup_lr).
-    if cfg.warmup_epochs > 0:
+    if cfg.schedule == "cosine":
+        schedule = optax.warmup_cosine_decay_schedule(
+            init_value=cfg.warmup_lr if cfg.warmup_epochs > 0 else cfg.lr,
+            peak_value=cfg.lr, warmup_steps=cfg.warmup_epochs,
+            decay_steps=max(cfg.epochs, cfg.warmup_epochs + 1), end_value=0.01 * cfg.lr)
+    elif cfg.warmup_epochs > 0:
         schedule = optax.join_schedules(
             [optax.linear_schedule(cfg.warmup_lr, cfg.lr, cfg.warmup_epochs),
              optax.constant_schedule(cfg.lr)],

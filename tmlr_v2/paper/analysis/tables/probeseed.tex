@@ -1,0 +1,29 @@
+\begin{tabular}{@{}l l r r r c@{}}
+\toprule
+Phenomenon & A vs.\ B & A (seed 0, 1) & B (seed 0, 1) & B / A & Seeds A$<$B \\
+\midrule
+Heat & FNO+flux vs.\ FNO & 0.00274, 0.00300 & 0.00692, 0.00533 & 2.13 & 2/2 \\
+Heat & ResNet-S+flux vs.\ ResNet-S & 0.0163, 0.0134 & 0.0268, 0.0221 & 1.65 & 2/2 \\
+Heat & U-Net-S+flux vs.\ U-Net-S & 0.0290, 0.0334 & 0.0335, 0.0581 & 1.47 & 2/2 \\
+Heat & PI-NCA vs.\ NCA & 0.0183, 0.00729 & 0.0382, 0.0178 & 2.19 & 2/2 \\
+Heat & FINN-style vs.\ PI-NCA & 0.00376, 0.00589 & 0.0183, 0.00729 & 2.65 & 2/2 \\
+Heat & PI-NCA vs.\ PI-NCA (lumped) & 0.0183, 0.00729 & 0.0268, 0.0318 & 2.29 & 2/2 \\
+Heat & FINN-style vs.\ FINN-style+source & 0.00376, 0.00589 & 0.0243, 0.00795 & 3.34 & 2/2 \\
+\midrule
+Shallow water & FNO+flux vs.\ FNO & 0.00365, 0.00300 & 0.00625, 0.00960 & 2.38 & 2/2 \\
+Shallow water & ResNet-S+flux vs.\ ResNet-S & 0.00385, 0.00327 & 0.0115, 0.00980 & 2.99 & 2/2 \\
+Shallow water & U-Net-S+flux vs.\ U-Net-S & 0.00930, 0.00643 & 0.0126, 0.00804 & 1.31 & 2/2 \\
+Shallow water & PI-NCA vs.\ NCA & 0.00387, 0.00374 & 0.0215, 0.0116 & 4.35 & 2/2 \\
+Shallow water & FINN-style vs.\ PI-NCA & 0.00324, 0.00312 & 0.00387, 0.00374 & 1.20 & 2/2 \\
+Shallow water & PI-NCA vs.\ PI-NCA (lumped) & 0.00387, 0.00374 & 0.0231, 0.0242 & 6.21 & 2/2 \\
+Shallow water & FINN-style vs.\ FINN-style+source & 0.00324, 0.00312 & 0.00634, 0.00407 & 1.64 & 2/2 \\
+\midrule
+Cahn--Hilliard & FNO+flux vs.\ FNO & 0.383, 0.382 & 0.300, 0.293 & 0.78 & 0/2 \\
+Cahn--Hilliard & ResNet-S+flux vs.\ ResNet-S & 0.214, 0.234 & 0.214, 0.221 & 0.97 & 0/2 \\
+Cahn--Hilliard & U-Net-S+flux vs.\ U-Net-S & 0.376, 0.336 & 0.331, 0.338 & 0.94 & 1/2 \\
+Cahn--Hilliard & PI-NCA vs.\ NCA & 0.181, 0.175 & 0.185, 0.182 & 1.03 & 2/2 \\
+Cahn--Hilliard & FINN-style vs.\ PI-NCA & 0.0689, 0.0730 & 0.181, 0.175 & 2.51 & 2/2 \\
+Cahn--Hilliard & PI-NCA vs.\ PI-NCA (lumped) & 0.181, 0.175 & 0.179, 0.174 & 0.99 & 0/2 \\
+Cahn--Hilliard & FINN-style vs.\ FINN-style+source & 0.0689, 0.0730 & 0.0629, 0.0666 & 0.91 & 0/2 \\
+\bottomrule
+\end{tabular}

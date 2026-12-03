@@ -1,0 +1,24 @@
+\begin{tabular}{@{}l r l rr rr rr@{}}
+\toprule
+& & & \multicolumn{2}{c}{Heat} & \multicolumn{2}{c}{Shallow water} & \multicolumn{2}{c}{Cahn--Hilliard} \\
+\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
+Model & Params & Conserves & Error & Drift & Error & Drift & Error & Drift \\
+\midrule
+FINN-style & 4,672 & yes & \underline{0.00483} & $2.9\!\cdot\!10^{-4}$ & \textbf{0.00318} & $10^{-4}$ & \underline{0.0710} & $3.7\!\cdot\!10^{-6}$ \\
+FINN-style+source & 5,824 & no & 0.0161 & 6.7 & 0.00520 & 1.4 & \textbf{0.0648} & 0.27 \\
+PI-NCA & 4,576 & yes & 0.0128 & $2.7\!\cdot\!10^{-4}$ & 0.00381 & $9.9\!\cdot\!10^{-5}$ & 0.178 & $4.4\!\cdot\!10^{-6}$ \\
+MC-PI-NCA & 9,936 & yes & 0.0143 & $2.6\!\cdot\!10^{-4}$ & 0.00415 & $1.8\!\cdot\!10^{-4}$ & 0.163 & $4.5\!\cdot\!10^{-6}$ \\
+PI-NCA+B & 4,576 & yes & 0.0125 & $1.2\!\cdot\!10^{-3}$ & 0.00390 & $6.8\!\cdot\!10^{-4}$ & 0.178 & $1.6\!\cdot\!10^{-5}$ \\
+PI-NCA (lumped) & 4,544 & lumped & 0.0293 & $1.2\!\cdot\!10^{-3}$ & 0.0236 & $6.7\!\cdot\!10^{-4}$ & 0.177 & $2.3\!\cdot\!10^{-5}$ \\
+NCA & 6,784 & no & 0.0280 & 6.3 & 0.0166 & 4.9 & 0.184 & 2.1 \\
+\midrule
+FNO+flux & 592,922 & yes & \textbf{0.00287} & $2.4\!\cdot\!10^{-4}$ & \underline{0.00332} & $1.8\!\cdot\!10^{-4}$ & 0.382 & $5.8\!\cdot\!10^{-6}$ \\
+FNO & 592,897 & no & 0.00612 & 1.5 & 0.00792 & 0.6 & 0.297 & 1.0 \\
+ResNet-S+flux & 5,376 & yes & 0.0149 & $2.9\!\cdot\!10^{-4}$ & 0.00356 & $1.3\!\cdot\!10^{-4}$ & 0.224 & $5.6\!\cdot\!10^{-6}$ \\
+ResNet-S & 5,364 & no & 0.0245 & 8.0 & 0.0107 & 0.41 & 0.217 & 2.7 \\
+U-Net-S+flux & 7,468 & yes & 0.0312 & $3.8\!\cdot\!10^{-4}$ & 0.00786 & $1.5\!\cdot\!10^{-4}$ & 0.356 & 0.032 \\
+U-Net-S & 7,464 & no & 0.0458 & 5.1 & 0.0103 & 1.3 & 0.334 & 3.6 \\
+\midrule
+Identity & 1 & trivially & 0.330 & 0 & 0.0513 & 0 & 0.745 & 0 \\
+\bottomrule
+\end{tabular}

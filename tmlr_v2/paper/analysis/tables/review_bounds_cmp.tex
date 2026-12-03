@@ -1,0 +1,35 @@
+\begin{tabular}{@{}l r l r r c r@{}}
+\toprule
+Model A & Error A & Model B & Error B & B / A [95\% CI] & Seeds A$<$B & $p_{\mathrm{seed}}$ \\
+\midrule
+NCA + clip + restore & 0.423\,$\pm$\,0.0429 & NCA & 0.638\,$\pm$\,0.0497 & \textbf{1.51 [1.39, 1.65]} & 5/5 & 0.062 \\
+MS-PI-NCA+B & 0.359\,$\pm$\,0.0298 & NCA + clip + restore & 0.423\,$\pm$\,0.0429 & \textbf{1.18 [1.02, 1.35]} & 3/5 & 0.250 \\
+PI-NCA+B & 0.377\,$\pm$\,0.0247 & NCA + clip + restore & 0.423\,$\pm$\,0.0429 & 1.12 [0.99, 1.26] & 3/5 & 0.250 \\
+ResNet + clip + restore & 0.339\,$\pm$\,0.0154 & ResNet & 0.449\,$\pm$\,0.0327 & \textbf{1.32 [1.21, 1.42]} & 5/5 & 0.062 \\
+MS-PI-NCA+B & 0.359\,$\pm$\,0.0298 & ResNet + clip + restore & 0.339\,$\pm$\,0.0154 & \textbf{0.94 [0.88, 1.00]} & 0/5 & 0.062 \\
+PI-NCA+B & 0.377\,$\pm$\,0.0247 & ResNet + clip + restore & 0.339\,$\pm$\,0.0154 & \textbf{0.90 [0.85, 0.95]} & 0/5 & 0.062 \\
+ResNet-S + clip + restore & 0.399\,$\pm$\,0.0479 & ResNet-S & 0.574\,$\pm$\,0.0574 & \textbf{1.44 [1.32, 1.55]} & 5/5 & 0.062 \\
+MS-PI-NCA+B & 0.359\,$\pm$\,0.0298 & ResNet-S + clip + restore & 0.399\,$\pm$\,0.0479 & 1.11 [0.98, 1.25] & 3/5 & 0.250 \\
+PI-NCA+B & 0.377\,$\pm$\,0.0247 & ResNet-S + clip + restore & 0.399\,$\pm$\,0.0479 & 1.06 [0.93, 1.21] & 2/5 & 0.562 \\
+U-Net + clip + restore & 0.345\,$\pm$\,0.0325 & U-Net & 0.521\,$\pm$\,0.0857 & \textbf{1.51 [1.37, 1.67]} & 5/5 & 0.062 \\
+MS-PI-NCA+B & 0.359\,$\pm$\,0.0298 & U-Net + clip + restore & 0.345\,$\pm$\,0.0325 & 0.96 [0.86, 1.04] & 2/5 & 0.625 \\
+PI-NCA+B & 0.377\,$\pm$\,0.0247 & U-Net + clip + restore & 0.345\,$\pm$\,0.0325 & \textbf{0.91 [0.81, 0.99]} & 1/5 & 0.125 \\
+U-Net-S + clip + restore & 0.443\,$\pm$\,0.0681 & U-Net-S & 0.617\,$\pm$\,0.124 & \textbf{1.39 [1.19, 1.73]} & 5/5 & 0.062 \\
+MS-PI-NCA+B & 0.359\,$\pm$\,0.0298 & U-Net-S + clip + restore & 0.443\,$\pm$\,0.0681 & \textbf{1.23 [1.14, 1.35]} & 5/5 & 0.062 \\
+PI-NCA+B & 0.377\,$\pm$\,0.0247 & U-Net-S + clip + restore & 0.443\,$\pm$\,0.0681 & \textbf{1.17 [1.07, 1.28]} & 5/5 & 0.062 \\
+FNO + clip + restore & 0.663\,$\pm$\,0.00960 & FNO & 0.652\,$\pm$\,0.0111 & \textbf{0.98 [0.97, 1.00]} & 1/5 & 0.188 \\
+MS-PI-NCA+B & 0.359\,$\pm$\,0.0298 & FNO + clip + restore & 0.663\,$\pm$\,0.00960 & \textbf{1.85 [1.75, 1.96]} & 5/5 & 0.062 \\
+PI-NCA+B & 0.377\,$\pm$\,0.0247 & FNO + clip + restore & 0.663\,$\pm$\,0.00960 & \textbf{1.76 [1.68, 1.84]} & 5/5 & 0.062 \\
+FNO-S + clip + restore & 0.814\,$\pm$\,0.00592 & FNO-S & 0.813\,$\pm$\,0.00816 & 1.00 [0.99, 1.01] & 2/5 & 0.812 \\
+MS-PI-NCA+B & 0.359\,$\pm$\,0.0298 & FNO-S + clip + restore & 0.814\,$\pm$\,0.00592 & \textbf{2.27 [2.13, 2.42]} & 5/5 & 0.062 \\
+PI-NCA+B & 0.377\,$\pm$\,0.0247 & FNO-S + clip + restore & 0.814\,$\pm$\,0.00592 & \textbf{2.16 [2.05, 2.28]} & 5/5 & 0.062 \\
+PI-NCA+B & 0.377\,$\pm$\,0.0247 & PI-NCA + limiter & 0.259\,$\pm$\,0.00777 & \textbf{0.69 [0.66, 0.72]} & 0/5 & 0.062 \\
+MS-PI-NCA+B & 0.359\,$\pm$\,0.0298 & MS-PI-NCA + limiter & 0.253\,$\pm$\,0.0133 & \textbf{0.70 [0.67, 0.73]} & 0/5 & 0.062 \\
+PI-NCA + limiter & 0.259\,$\pm$\,0.00777 & ResNet + clip + restore & 0.339\,$\pm$\,0.0154 & \textbf{1.31 [1.27, 1.34]} & 5/5 & 0.062 \\
+PI-NCA + limiter & 0.259\,$\pm$\,0.00777 & U-Net + clip + restore & 0.345\,$\pm$\,0.0325 & \textbf{1.33 [1.20, 1.42]} & 5/5 & 0.062 \\
+PI-NCA + limiter & 0.259\,$\pm$\,0.00777 & FINN-style & 0.291\,$\pm$\,0.107 & 1.12 [0.82, 1.42] & 3/5 & 0.562 \\
+MS-PI-NCA + limiter & 0.253\,$\pm$\,0.0133 & ResNet + clip + restore & 0.339\,$\pm$\,0.0154 & \textbf{1.34 [1.29, 1.40]} & 5/5 & 0.062 \\
+MS-PI-NCA + limiter & 0.253\,$\pm$\,0.0133 & U-Net + clip + restore & 0.345\,$\pm$\,0.0325 & \textbf{1.36 [1.21, 1.47]} & 5/5 & 0.062 \\
+MS-PI-NCA + limiter & 0.253\,$\pm$\,0.0133 & FINN-style & 0.291\,$\pm$\,0.107 & 1.15 [0.88, 1.46] & 3/5 & 0.500 \\
+\bottomrule
+\end{tabular}

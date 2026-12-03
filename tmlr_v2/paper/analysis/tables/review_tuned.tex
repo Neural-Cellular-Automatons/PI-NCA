@@ -1,0 +1,22 @@
+\begin{tabular}{@{}l l r l r r c r@{}}
+\toprule
+Phenomenon & Model A & Error A & Model B & Error B & B / A [95\% CI] & Seeds A$<$B & $p_{\mathrm{seed}}$ \\
+\midrule
+Adv.--diff. & U-Net ($3\times10^{-3}$) & 0.00328\,$\pm$\,0.00171 & U-Net & 0.00349\,$\pm$\,0.00156 & 1.06 [0.57, 1.84] & 3/5 & 0.812 \\
+Adv.--diff. & PI-NCA & 0.00150\,$\pm$\,$6.8\!\times\!10^{-4}$ & U-Net & 0.00328\,$\pm$\,0.00171 & \textbf{2.19 [1.27, 4.89]} & 5/5 & 0.062 \\
+Cahn--Hilliard & PI-NCA+B ($3\times10^{-3}$) & 0.327\,$\pm$\,0.0233 & PI-NCA+B & 0.377\,$\pm$\,0.0247 & \textbf{1.15 [1.09, 1.20]} & 5/5 & 0.062 \\
+Cahn--Hilliard & MS-PI-NCA+B ($3\times10^{-3}$) & 0.339\,$\pm$\,0.0305 & MS-PI-NCA+B & 0.359\,$\pm$\,0.0298 & 1.06 [1.00, 1.13] & 3/5 & 0.250 \\
+Cahn--Hilliard & ResNet ($3\times10^{-3}$) & 0.713\,$\pm$\,0.736 & ResNet & 0.449\,$\pm$\,0.0327 & 0.63 [0.32, 1.28] & 3/5 & 0.938 \\
+Cahn--Hilliard & FNO ($3\times10^{-3}$) & 0.605\,$\pm$\,0.0133 & FNO & 0.652\,$\pm$\,0.0111 & \textbf{1.08 [1.07, 1.09]} & 5/5 & 0.062 \\
+Cahn--Hilliard & PI-NCA+B & 0.327\,$\pm$\,0.0233 & ResNet & 0.449\,$\pm$\,0.0327 & \textbf{1.37 [1.24, 1.48]} & 5/5 & 0.062 \\
+Cahn--Hilliard & MS-PI-NCA+B & 0.339\,$\pm$\,0.0305 & ResNet & 0.449\,$\pm$\,0.0327 & \textbf{1.32 [1.21, 1.46]} & 5/5 & 0.062 \\
+Cahn--Hilliard & PI-NCA+B & 0.327\,$\pm$\,0.0233 & FNO & 0.605\,$\pm$\,0.0133 & \textbf{1.85 [1.77, 1.94]} & 5/5 & 0.062 \\
+Cahn--Hilliard & MS-PI-NCA+B & 0.339\,$\pm$\,0.0305 & FNO & 0.605\,$\pm$\,0.0133 & \textbf{1.78 [1.65, 1.95]} & 5/5 & 0.062 \\
+Cahn--Hilliard & PI-NCA+B ($3\times10^{-3}$) & 0.327\,$\pm$\,0.0233 & ResNet ($3\times10^{-3}$) & 0.713\,$\pm$\,0.736 & \textbf{2.18 [1.09, 4.38]} & 5/5 & 0.062 \\
+Cahn--Hilliard & MS-PI-NCA+B ($3\times10^{-3}$) & 0.339\,$\pm$\,0.0305 & ResNet ($3\times10^{-3}$) & 0.713\,$\pm$\,0.736 & \textbf{2.10 [1.09, 3.93]} & 5/5 & 0.062 \\
+Navier--Stokes & NCA ($3\times10^{-3}$) & 0.887\,$\pm$\,0.903 & NCA & 0.528\,$\pm$\,0.103 & 0.60 [0.37, 1.06] & 4/10 & 0.447 \\
+Navier--Stokes & NCA ($3\times10^{-3}$) & 0.887\,$\pm$\,0.903 & Identity & 0.513\,$\pm$\,0.0995 & 0.58 [0.33, 1.09] & 8/10 & 0.500 \\
+Navier--Stokes & PI-NCA ($3\times10^{-3}$) & 0.445\,$\pm$\,0.0893 & PI-NCA & 0.441\,$\pm$\,0.0905 & 0.99 [0.97, 1.01] & 3/10 & 0.270 \\
+Navier--Stokes & PI-NCA ($3\times10^{-3}$) & 0.445\,$\pm$\,0.0893 & Identity & 0.513\,$\pm$\,0.0995 & \textbf{1.15 [1.12, 1.19]} & 10/10 & 0.002 \\
+\bottomrule
+\end{tabular}

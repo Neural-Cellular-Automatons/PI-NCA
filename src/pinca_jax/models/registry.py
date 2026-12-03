@@ -23,6 +23,7 @@ from .hybrids import BoundedConsFluxNCA, SpectralFluxNCA, MultiScaleFluxNCA
 from .ablation_nca import AblationNCA
 from .baselines import ResNetEmulator, UNetEmulator, IdentityEmulator
 from .latent_fno import LatentFNOEmulator, largest_patch
+from .review import ClipRestore, LimitedFluxNCA, MeanProjResidualNCA
 
 
 @dataclass(frozen=True)
@@ -181,6 +182,23 @@ REGISTRY: dict[str, ArchSpec] = {
         probe=True,
         note="one lumped total conserved by projection instead of per-field flux"),
 
+    # --- review controls (models/review.py) ---
+    "resid_meanproj": ArchSpec(
+        "resid_meanproj",
+        lambda C, bounds=None: (lambda: MeanProjResidualNCA(out_channels=C)),
+        probe=True,
+        note="PI-NCA trunk + residual head, each field's increment projected to zero mean"),
+    "pi_nca_lim": ArchSpec(
+        "pi_nca_lim",
+        lambda C, bounds=None: (lambda: LimitedFluxNCA(
+            out_channels=C, bounds=bounds or (-1.0, 1.0))),
+        probe=True, note="PI-NCA + local flux limiter (bounded, conservative, no global step)"),
+    "ms_pi_nca_lim": ArchSpec(
+        "ms_pi_nca_lim",
+        lambda C, bounds=None: (lambda: LimitedFluxNCA(
+            out_channels=C, bounds=bounds or (-1.0, 1.0), dilations=(1, 2, 4))),
+        probe=True, note="MS-PI-NCA + local flux limiter"),
+
     # --- latent-space operator: encode, evolve spectrally in the latent, decode ---
     # The architecture a JEPA-style latent objective needs. Registered so that it is
     # measured by the same harness, the same paired statistics, and against the same
@@ -200,6 +218,23 @@ REGISTRY: dict[str, ArchSpec] = {
             width=8, modes=4, depth=2)),
         note="iso-parameter latent FNO control (~6e3, matched to the NCA budget)"),
 }
+
+# Clipped ("_clip") and clipped + total-restored ("_cliprest") versions of every
+# unconstrained learned baseline: the same bound handling the bounded flux models get.
+def _clip_spec(base, restore):
+    suffix = "_cliprest" if restore else "_clip"
+
+    def make(C, bounds=None, _b=base, _r=restore):
+        inner = REGISTRY[_b].make(C)
+        return lambda: ClipRestore(base=inner(), bounds=bounds or (-1.0, 1.0), restore=_r)
+    return base + suffix, ArchSpec(base + suffix, make, probe=True,
+                                   note=f"{base} + clip" + (" + total restoration" if restore else ""))
+
+
+for _b in ("plain_nca", "resnet", "resnet_iso", "unet", "unet_iso", "fno", "fno_small"):
+    for _r in (False, True):
+        _k, _s = _clip_spec(_b, _r)
+        REGISTRY[_k] = _s
 
 # The bounded variants take their range from the caller. Benchmark drivers pass the
 # PDE's measured physical range (harness.field_bounds), so "bounded" is a general

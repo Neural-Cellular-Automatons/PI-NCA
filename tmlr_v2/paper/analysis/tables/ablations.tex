@@ -1,0 +1,22 @@
+\begin{tabular}{@{}l l r r r c@{}}
+\toprule
+Study & Comparison (A vs.\ B) & Error A & Error B & B / A [95\% CI] & Seeds A$<$B \\
+\midrule
+Head & Heat: flux vs.\ residual head & 0.00738\,$\pm$\,0.0060 & 0.0326\,$\pm$\,0.028 & \textbf{4.41 [2.38, 7.62]} & 5/5 \\
+ & Nagumo: flux vs.\ residual head & 0.379\,$\pm$\,$7.4\!\times\!10^{-4}$ & 0.0160\,$\pm$\,0.0047 & \textbf{0.04 [0.03, 0.05]} & 0/5 \\
+\midrule
+Projection & Cahn--Hilliard: PI-NCA+B vs.\ PI-NCA & 0.368\,$\pm$\,0.035 & 0.528\,$\pm$\,0.044 & \textbf{1.43 [1.39, 1.48]} & 10/10 \\
+ & Allen--Cahn: PI-NCA+B vs.\ PI-NCA & 0.0475\,$\pm$\,0.0017 & 0.0473\,$\pm$\,0.0020 & 1.00 [0.99, 1.00] & 1/5 \\
+ & Heat: PI-NCA+B vs.\ PI-NCA & 0.00572\,$\pm$\,0.0033 & 0.00606\,$\pm$\,0.0036 & 1.06 [0.74, 1.43] & 6/10 \\
+ & Shallow water: PI-NCA+B vs.\ PI-NCA & 0.0159\,$\pm$\,0.0058 & 0.00709\,$\pm$\,0.0017 & \textbf{0.45 [0.36, 0.56]} & 0/5 \\
+\midrule
+Bound handling & Cahn--Hilliard: clip+headroom vs.\ clip only & 0.358\,$\pm$\,0.030 & 0.359\,$\pm$\,0.027 & 1.00 [0.99, 1.01] & 2/5 \\
+ & Cahn--Hilliard: clip+headroom vs.\ clip+uniform & 0.358\,$\pm$\,0.030 & 0.361\,$\pm$\,0.047 & 1.01 [0.97, 1.05] & 3/5 \\
+ & Cahn--Hilliard: MS-PI-NCA+B vs.\ MS-PI-NCA & 0.358\,$\pm$\,0.032 & 0.515\,$\pm$\,0.034 & \textbf{1.44 [1.41, 1.46]} & 5/5 \\
+\midrule
+Perception & Heat: dilated $\{1,2,4\}$ vs.\ $3\times3$ & 0.00416\,$\pm$\,0.0015 & 0.00879\,$\pm$\,0.0044 & \textbf{2.11 [1.20, 3.77]} & 4/5 \\
+ & Heat: $5\times5$ vs.\ $3\times3$ & 0.00579\,$\pm$\,0.0021 & 0.00879\,$\pm$\,0.0044 & 1.52 [0.72, 2.42] & 4/5 \\
+ & Navier--Stokes: dilated $\{1,2,4\}$ vs.\ $3\times3$ & 0.282\,$\pm$\,0.057 & 0.393\,$\pm$\,0.048 & \textbf{1.39 [1.24, 1.60]} & 5/5 \\
+ & Navier--Stokes: $5\times5$ vs.\ $3\times3$ & 0.375\,$\pm$\,0.041 & 0.393\,$\pm$\,0.048 & 1.05 [0.99, 1.11] & 4/5 \\
+\bottomrule
+\end{tabular}

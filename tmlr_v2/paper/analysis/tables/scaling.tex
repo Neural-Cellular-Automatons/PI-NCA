@@ -1,0 +1,15 @@
+\begin{tabular}{@{}l l r l@{}}
+\toprule
+Phenomenon & Axis & Kendall $\tau$ & Winner \\
+\midrule
+Heat & grid $24,32,48$ & 0.73 & MS-PI-NCA / FNO (MS-PI-NCA, FNO, FNO) \\
+ & train horizon $4,8,12$ & 0.87 & FNO (all settings) \\
+ & epochs $300,600,1200$ & 0.87 & FNO (all settings) \\
+Cahn--Hilliard & grid $24,32,48$ & 0.73 & MS-PI-NCA / PI-NCA (MS-PI-NCA, MS-PI-NCA, PI-NCA) \\
+ & train horizon $4,8,12$ & 0.73 & PI-NCA / MS-PI-NCA (PI-NCA, MS-PI-NCA, PI-NCA) \\
+ & epochs $300,600,1200$ & 0.60 & MS-PI-NCA / PI-NCA (MS-PI-NCA, MS-PI-NCA, PI-NCA) \\
+Navier--Stokes & grid $24,32,48$ & 0.87 & FNO (all settings) \\
+ & train horizon $4,8,12$ & 0.07 & FNO (all settings) \\
+ & epochs $300,600,1200$ & 0.60 & FNO (all settings) \\
+\bottomrule
+\end{tabular}

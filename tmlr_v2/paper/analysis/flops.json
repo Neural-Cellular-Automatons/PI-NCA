@@ -1,0 +1,57 @@
+{
+ "pi_nca": {
+  "params_est": 4576,
+  "macs_per_cell": 4448.0,
+  "flops_per_cell": 8896.0
+ },
+ "mc_flux_nca": {
+  "params_est": 9936,
+  "macs_per_cell": 9744.0,
+  "flops_per_cell": 19488.0
+ },
+ "multiscale_flux_nca": {
+  "params_est": 5520,
+  "macs_per_cell": 5384.0,
+  "flops_per_cell": 10768.0
+ },
+ "spectral_flux_nca": {
+  "params_est": 134225,
+  "macs_per_cell": 3121.777777777778,
+  "flops_per_cell": 8030.7435557863255
+ },
+ "plain_nca": {
+  "params_est": 6784,
+  "macs_per_cell": 6624.0,
+  "flops_per_cell": 13248.0
+ },
+ "resnet_iso": {
+  "params_est": 5364,
+  "macs_per_cell": 5304.0,
+  "flops_per_cell": 10608.0
+ },
+ "resnet": {
+  "params_est": 74336,
+  "macs_per_cell": 74048.0,
+  "flops_per_cell": 148096.0
+ },
+ "unet_iso": {
+  "params_est": 7464,
+  "macs_per_cell": 1768.0,
+  "flops_per_cell": 3536.0
+ },
+ "unet": {
+  "params_est": 265104,
+  "macs_per_cell": 62448.0,
+  "flops_per_cell": 124896.0
+ },
+ "fno_small": {
+  "params_est": 8433,
+  "macs_per_cell": 215.11111111111111,
+  "flops_per_cell": 1323.816222337607
+ },
+ "fno": {
+  "params_est": 592897,
+  "macs_per_cell": 3440.0,
+  "flops_per_cell": 12241.56400069231
+ }
+}

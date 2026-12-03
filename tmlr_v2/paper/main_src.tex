@@ -1,0 +1,1029 @@
+\documentclass[10pt]{article}
+\usepackage{tmlr}
+% For the camera-ready version use \usepackage[accepted]{tmlr}; for a preprint use \usepackage[preprint]{tmlr}.
+
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage[font=small,labelfont=bf]{caption}
+
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black}
+\graphicspath{{figures/}}
+
+\newtheorem{proposition}{Proposition}
+\newcommand{\Dh}{D_h}
+
+\title{Flux-Form Neural Cellular Automata:\\ An Empirical Characterisation on Ten Periodic PDEs}
+
+\author{\name Anonymous authors \\ \addr Paper under double-blind review}
+
+\def\month{MM}
+\def\year{YYYY}
+\def\openreview{\url{https://openreview.net/forum?id=XXXX}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Neural cellular automata (NCAs) apply one small learned rule at every cell of a grid, which makes them a natural template for compact local emulators of partial differential equations (PDEs). The standard NCA rule predicts an unconstrained state increment and therefore does not enforce the conservation laws that many physical systems obey. We study a minimal change of output parameterisation: the rule emits one flux per spatial axis and field, and the state is advanced by the periodic discrete divergence of that flux. In exact arithmetic the resulting model, PI-NCA, preserves every field's discrete total for any parameter value; a parameter-free restoration step, adapted from clip-and-assured-sum, makes this compatible with a hard state range. We characterise the consequences in a controlled study of ten periodic two-dimensional phenomena and fourteen models, with uncertainty estimated at the level of independently trained seeds, an identity floor, an audit of what each reference solver itself conserves, and per-step compute counts. Five findings stand out. (i) On a matched backbone, replacing a residual head by a flux head lowers heat error by $4.4\times$ (95\% seed-level interval $[2.4, 7.6]$) and raises Nagumo error by $24\times$; across ten phenomena the direction of the effect largely follows how much the reference itself changes the conserved total. (ii) On conservative rollouts that the divergence guard does not clamp, the recorded drift of flux-form models stays at the single-precision summation floor ($\le 4\times10^{-7}$ of $\sum|s|$; recorded over all fields together, and verified per field on shallow water for one seed), whereas every unconstrained model drifts by $10^{-4}$--$10^{-2}$. (iii) On shallow water the compact flux models are the most accurate of the fourteen, ahead of a Fourier neural operator (FNO) of similar per-cell cost, in every or all but one training seed. (iv) On a clipped Cahn--Hilliard target, bounded flux models lead every unclipped baseline of the main benchmark, but the gain comes from the clip: given the same clip and restoration, the ResNet and U-Net are as accurate, and an unbounded facewise finite-volume network has a lower mean error; replacing the clip by a local flux limiter gives the lowest mean error of any model we trained on this target. (v) The flux head is not specific to cellular automata: under the main protocol it improves spectral and convolutional backbones on shallow water by $1.4\times$, where PI-NCA is also more accurate than a facewise finite-volume network at matched size; on Cahn--Hilliard the facewise network is the more accurate. We therefore present flux-form NCAs as a carefully characterised, strictly local instance of a conservative output parameterisation and report the regimes in which it fails.
+\end{abstract}
+
+%=====================================================================
+\section{Introduction}
+\label{sec:intro}
+
+A learned emulator of a physical system is used autoregressively: its own predictions become its next inputs. Under this regime the question is not only how accurate a single step is but whether the trajectory remains physically admissible. For a large class of systems admissibility includes a precise invariant: heat, mass, momentum and probability are transported but not created, so their totals are constant. Unconstrained neural surrogates do not enforce such invariants. In the benchmark reported here, every unconstrained model, including Fourier neural operators (FNOs; \citealp{li2021fno}), U-Nets and residual convolutional networks, changes the conserved total of a conservative target by $10^{-4}$ to $10^{-2}$ of its magnitude over a 48-step rollout, four to six orders of magnitude above floating-point round-off (Section~\ref{sec:mass}).
+
+Neural cellular automata \citep{mordvintsev2020growing} are a natural setting in which to study this question. An NCA applies one small learned rule at every cell, reads only a local neighbourhood, and shares its weights everywhere, which is the structure of an explicit finite-difference stencil \citep{gilpin2019cellular}. NCAs have been trained as autoregressive surrogates of PDE dynamics \citep{richardson2024patterns,saha2026timestepping}, and mass-conserving cellular automata have been constructed for artificial-life systems \citep{plantec2025flowlenia,papadopoulos2025mace}. The standard NCA rule, however, adds an unconstrained increment to the state.
+
+This paper studies a deliberately minimal intervention: we change what the rule predicts, not the architecture. A PI-NCA cell emits a flux, and the state is updated by the periodic discrete divergence of that flux, exactly as in a finite-volume scheme \citep{leveque2002finite}. Every unit of flux that leaves one cell enters its neighbour, so the total cannot change. The idea is not new: finite-volume neural networks \citep{praditia2021finn,karlbauer2022composing}, conservative graph solvers \citep{horie2024graph}, entropy-stable conservative flux-form networks \citep{liu2026entropy,liu2026neural}, divergence-free parameterisations \citep{richterpowell2022conservation} and projection-based approaches \citep{hansen2023probconserv,liu2024clawno,beucler2021enforcing,negiar2023hard} all impose conservation by construction. Our aim is an empirical one: to characterise, with uncertainty estimated over independent training runs, \emph{what} the conservative output restriction buys a compact local emulator, \emph{where} it hurts, and \emph{which} component is responsible.
+
+\paragraph{Contributions.}
+\begin{enumerate}
+  \item \textbf{A flux-form NCA family with explicitly scoped guarantees} (Section~\ref{sec:method}). Exact-arithmetic preservation of every field's discrete total (Propositions~\ref{prop:cons}--\ref{prop:perfield}); a parameter-free, capacity-proportional restoration after clipping, which we present as an adaptation of clip-and-assured-sum \citep{bradley2019caas} (Proposition~\ref{prop:proj}); and a statement of which parts of the evaluated pipeline (guards, clips, floating point) fall outside these guarantees.
+  \item \textbf{A controlled benchmark with seed-level inference and audited targets} (Sections~\ref{sec:setup}--\ref{sec:results}). Ten periodic phenomena, fourteen models with every trained flux-form variant reported, uncertainty computed over independently trained seeds, an audit of what each reference solver conserves (including a Navier--Stokes reference that diverges on some initial conditions), and analytic per-cell compute alongside parameter counts.
+  \item \textbf{Attribution of the effect} (Sections~\ref{sec:ablation}--\ref{sec:transfer}). Matched-backbone head swaps, perception and bound-handling ablations, and controls under the main protocol that attach the flux head to FNO, ResNet and U-Net backbones and compare it with a facewise finite-volume network, with conservation imposed by projection instead of divergence, with clipped unconstrained baselines in the guard-free setting, and with a local flux limiter.
+  \item \textbf{A quantitative account of failure} (Sections~\ref{sec:fail}--\ref{sec:discussion}). The direction of the effect tracks how much the reference changes its own total; we report where the prior is wrong, where the evidence is exploratory, and how sensitive the main comparisons are to the shared training recipe.
+\end{enumerate}
+
+\paragraph{Summary of findings.} On a matched backbone the flux head improves a conservative problem and degrades a reactive one by more than an order of magnitude. Flux-form models hold totals at round-off. On shallow water, a coupled conservation law, the compact flux models are the most accurate models in the benchmark. On Cahn--Hilliard, bounded flux models lead the benchmark's fourteen models, but because only they received the clip that the reference also applies, this is evidence for clipping plus conservation, not for the flux head alone: clipped and restored ResNet and U-Net baselines are as accurate or slightly more accurate, and an unbounded facewise network has a lower mean error still. With a local flux limiter in place of the clip, flux models have the lowest mean error on this problem. On smooth scalar transport the FNO is the most accurate model; on advection--diffusion the present seed-level analysis resolves no difference between PI-NCA and the FNO, and on heat PI-NCA is not distinguishable from small convolutional baselines, while MS-PI-NCA is more accurate than the U-Net by a small margin at twenty seeds. Under the main protocol the flux head also improves FNO, ResNet and U-Net backbones on shallow water; a facewise FINN-style network is less accurate than PI-NCA there and more accurate on Cahn--Hilliard. Parameter counts differ by two orders of magnitude, but per-cell compute does not: the FNO costs $1.4\times$ the per-cell FLOPs of PI-NCA. We make no speed claim against the reference solvers.
+
+%=====================================================================
+\section{Related work}
+\label{sec:related}
+
+\paragraph{Cellular automata and conservation.} NCAs learn a homogeneous local update applied at every cell and were introduced for morphogenesis \citep{mordvintsev2020growing}; cellular automata can be written as convolutional networks \citep{gilpin2019cellular}. \citet{richardson2024patterns} train NCAs on spatio-temporal patterns including PDE trajectories, and \citet{saha2026timestepping} use NCAs as PDE time-steppers. Mass conservation has been built into continuous cellular automata for open-ended artificial life: Flow-Lenia redistributes mass by a transport step \citep{plantec2025flowlenia}, and MaCE gives a general mass-conserving update for cellular automata, including neural ones \citep{papadopoulos2025mace}. These works share our conservation mechanism in spirit; our focus is the controlled measurement of what such a restriction does to the accuracy of a learned PDE emulator, and when it fails.
+
+\paragraph{Conservation by construction in learned solvers.} Finite-volume methods conserve because the update is a divergence of face fluxes \citep{leveque2002finite}. FINN learns the face fluxes of a finite-volume discretisation with separate diffusive and advective modules \citep{praditia2021finn,karlbauer2022composing}. FluxGNNs extend the idea to graph-based PDE solvers with similarity equivariance \citep{horie2024graph}, and entropy-stable conservative flux-form networks add an entropy structure to learned numerical fluxes for hyperbolic conservation laws \citep{liu2026entropy,liu2026neural}, a stronger property than the total conservation studied here. PI-NCA places the learned function differently from FINN: one shared cellwise rule reads a $3\times3$ neighbourhood and emits the cell's outgoing flux, so the flux on a face is computed from one adjacent cell's neighbourhood and is not antisymmetric by construction. We compare the two directly (Section~\ref{sec:transfer}). Neural conservation laws parameterise divergence-free fields \citep{richterpowell2022conservation}; other approaches project predictions onto the constraint set \citep{hansen2023probconserv,beucler2021enforcing}, build conservation into neural operators \citep{liu2024clawno}, or solve constrained problems inside the network \citep{negiar2023hard}. Structure-preserving networks for finite-dimensional systems, such as Hamiltonian neural networks \citep{greydanus2019hamiltonian}, impose a known structural form while learning the Hamiltonian itself; other methods \emph{learn} useful invariants from data \citep{alet2021noether,liu2021machine}, addressing the complementary setting in which the invariant is not known in advance. Our construction assumes the conserved variables are known.
+
+\paragraph{Bound and property preservation.} Restoring a total after clipping is a classical problem in tracer transport. Clip-and-assured-sum (CAAS) redistributes clipped mass in proportion to each cell's capacity \citep{bradley2019caas}; our restoration step is its equal-weight special case applied to a learned update. Local alternatives limit the fluxes themselves so that the update cannot leave the admissible range while remaining a divergence: flux-corrected transport \citep{boris1973flux,zalesak1979fully} and maximum-principle-satisfying limiters \citep{zhang2010maximum}. We do not compare against these, and they are the natural strictly local alternative to the global restoration used here.
+
+\paragraph{Learned discretisations, neural operators and evaluation practice.} PDE-Net constrains convolution filters to approximate differential operators \citep{long2018pdenet}; data-driven discretisations learn stencil coefficients \citep{barsinai2019discretizations}; learned corrections accelerate fluid simulation \citep{kochkov2021machine}. Message-passing and mesh-based simulators generalise across geometries \citep{sanchezgonzalez2020learning,pfaff2021mesh,brandstetter2022message} and can suffer from under-reaching \citep{tesan2026underreaching}. Neural operators learn maps between function spaces \citep{li2021fno,kovachki2023neural,lu2021deeponet}, physics-informed variants add residual losses \citep{li2024pino,wang2021physics}, and pretrained operators aim at broad transfer \citep{herde2024poseidon}. Physics-informed neural networks fit one solution per run \citep{raissi2019pinn} with documented optimisation pathologies \citep{krishnapriyan2021failure,wang2024respecting}. Rollout error is distinct from one-step error \citep{um2020solver,lippe2023refiner}; weak baselines and selective reporting are recognised problems \citep{mcgreivy2024weak}; and benchmarks exist for neural PDE emulation \citep{takamoto2022pdebench,koehler2024apebench}.
+
+%=====================================================================
+\section{Method}
+\label{sec:method}
+
+Let $s_t\in\mathbb{R}^{H\times W\times C}$ be the discrete state on a two-dimensional periodic grid with $N=HW$ cells of equal size and one channel per physical field. An emulator $g_\theta$ approximates one step of a numerical reference solver $S$ and is applied recursively, $\hat s_{t+1}=g_\theta(\hat s_t)$. Each phenomenon is a separate emulation task: for every phenomenon and architecture, weights are trained independently on that phenomenon's trajectories, and no weights are shared between phenomena. Throughout, $\mathrm{roll}_a$ shifts a field by one cell along spatial axis $a$ with wrap-around, which is a permutation of the cells.
+
+\subsection{From state increments to fluxes}
+
+A standard NCA perceives each cell's neighbourhood with a learned circular convolution $P$, processes the percept with a per-cell multilayer perceptron, and adds the result to the state:
+\begin{equation}
+  s_{t+1} = s_t + f_\theta(s_t), \qquad f_\theta(s_t) = \mathrm{MLP}\big(\mathrm{ReLU}(P(s_t))\big).
+  \label{eq:nca}
+\end{equation}
+PI-NCA keeps the perception and the MLP but reinterprets the output. For a single field the network emits $F_\theta(s_t)=(F_1,F_2)$, with $F_a\in\mathbb{R}^{H\times W}$ a learned transfer across one face of each cell along axis $a$ (the time step and cell size are absorbed into $F_a$), and the state is advanced by the periodic backward-difference divergence:
+\begin{equation}
+  s_{t+1} = s_t + \Dh F_\theta(s_t), \qquad \Dh F = \sum_{a=1}^{2}\big(\mathrm{roll}_a(F_a) - F_a\big).
+  \label{eq:pinca}
+\end{equation}
+The network is a $3\times3$ circular perception convolution with 32 channels, a per-cell MLP with 64 and 32 hidden channels, and a zero-initialised, bias-free flux head (4,576 parameters for one field). Because the head starts at zero, PI-NCA starts as the identity map. Figure~\ref{fig:method}(a) summarises the update.
+
+\paragraph{Neighbourhood of the update.} Each flux $F_a$ at a cell reads that cell's $3\times3$ neighbourhood, but the update of a cell combines its own flux with the flux of its backward neighbour along each axis. The state update of a cell therefore depends on a 15-cell neighbourhood spanning offsets $-2$ to $+1$ along each axis, not on the $3\times3$ perception alone. Information still travels a bounded distance per step, which matters for globally coupled dynamics (Section~\ref{sec:fail}).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{fig_method.pdf}
+  \caption{\textbf{The flux-form update.} (a) A shared local rule (perception, per-cell MLP, flux head) emits one flux pair per field, and the periodic discrete divergence of that flux is added to the state. (b) Each flux is subtracted from one cell and added to its neighbour; on a periodic grid the contributions telescope, so the update sums to zero for any network output. (c) The optional bound restoration: after clipping, the deficit is returned in proportion to each cell's remaining headroom, so cells that sit on the bound do not move and the total is restored exactly.}
+  \label{fig:method}
+\end{figure}
+
+\begin{proposition}[Exact conservation]
+\label{prop:cons}
+Assume finite real-valued fluxes. For every parameter value $\theta$ and every state $s_t$, the update~\eqref{eq:pinca} satisfies $\sum_{i} (s_{t+1})_i = \sum_i (s_t)_i$.
+\end{proposition}
+\begin{proof}
+Summing~\eqref{eq:pinca} over all cells gives $\sum_i (s_{t+1}-s_t)_i=\sum_a\big(\sum_i \mathrm{roll}_a(F_a)_i-\sum_i (F_a)_i\big)=0$, because a sum over all cells is invariant under the permutation $\mathrm{roll}_a$. The argument does not depend on how $F_a$ was computed.
+\end{proof}
+
+The scope of Proposition~\ref{prop:cons} is narrow, and we state it explicitly. It concerns the unweighted sum on a uniform grid (a physical integral would weight by cell volume); it holds in exact arithmetic, whereas floating-point summation leaves a residual that we measure (Section~\ref{sec:mass}); and it covers the model update only, not operations applied afterwards, such as the divergence guard or a clip (Section~\ref{sec:setup}). It says nothing about positivity, consistency, energy or entropy behaviour, spectra, or trajectory accuracy. Among all local updates, PI-NCA can represent only those that redistribute; this restriction is the source both of its advantage on conservative dynamics and of its failure on reactive dynamics.
+
+\subsection{Multi-field systems}
+\label{sec:multifield}
+
+For $C>1$ fields the network predicts one flux pair per field ($2C$ output channels in two dimensions), and the divergence is applied channel by channel:
+\begin{equation}
+  s^{(c)}_{t+1} = s^{(c)}_t + \Dh F^{(c)}_\theta(s_t), \qquad c=1,\dots,C.
+  \label{eq:multifield}
+\end{equation}
+Every flux $F^{(c)}$ is computed from the full multi-field neighbourhood, so the fields remain coupled through perception while their totals are held separately.
+
+\begin{proposition}[Per-field conservation]
+\label{prop:perfield}
+Under~\eqref{eq:multifield} and the assumption of Proposition~\ref{prop:cons}, $\sum_i (s^{(c)}_{t+1})_i=\sum_i (s^{(c)}_t)_i$ for each field $c$ separately, even when every flux $F^{(c)}$ depends on all $C$ input fields.
+\end{proposition}
+\begin{proof}
+Apply the argument of Proposition~\ref{prop:cons} to channel $c$ alone.
+\end{proof}
+
+Proposition~\ref{prop:perfield} is a straightforward channelwise extension, and its content is a modelling choice rather than a theorem: the physics must conserve each chosen variable separately. A single lumped constraint $\sum_c\sum_i s^{(c)}_i$ would admit an update that moves mass from one field into another, which in the shallow-water equations would convert fluid height into momentum; Section~\ref{sec:transfer} measures this failure. For source-free shallow water the conserved variables are $(h,hu,hv)$, not $(h,u,v)$, and the choice of variables is part of the prior. The prior therefore requires that the conserved quantities are known, which is not the case in many learned-simulator settings (Section~\ref{sec:discussion}).
+
+\subsection{Bound restoration}
+\label{sec:proj}
+
+Some reference solvers keep their state in a range $[\ell,h]$; our Cahn--Hilliard reference clips to $[-1,1]$ after every step (Section~\ref{sec:setup}). Clipping a learned update stabilises it but removes mass. With the restoration step enabled, the model records the incoming total $M_t=\sum_i (s_t)_i$, clips the candidate state, and restores $M_t$:
+\begin{equation}
+  \tilde s = \mathrm{clip}\big(s_t+\Dh F_\theta(s_t),\,\ell,\,h\big), \qquad s_{t+1} = R_{M_t}(\tilde s).
+  \label{eq:clip}
+\end{equation}
+A uniform offset $(M_t-\sum_j\tilde s_j)/N$ added to every cell moves cells that the clip has just placed on a bound back outside it. Following the capacity-proportional redistribution of clip-and-assured-sum \citep{bradley2019caas}, we distribute the deficit $d=M_t-\sum_j\tilde s_j$ in proportion to each cell's headroom. Let $r_i=h-\tilde s_i$ if $d\ge0$ and $r_i=\tilde s_i-\ell$ if $d<0$, and $\Sigma_r=\sum_j r_j$. Then
+\begin{equation}
+  R_{M_t}(\tilde s)_i =
+  \begin{cases}
+    \tilde s_i & \text{if } d=0 \text{ or } \Sigma_r=0,\\[2pt]
+    \tilde s_i + \mathrm{sign}(d)\,\min\!\big(|d|/\Sigma_r,\,1\big)\, r_i & \text{otherwise.}
+  \end{cases}
+  \label{eq:proj}
+\end{equation}
+The implementation adds $\varepsilon=10^{-12}$ to $\Sigma_r$ instead of branching, which yields the first case up to $O(\varepsilon)$, and applies a final clip to $[\ell,h]$ to remove floating-point overshoot. Proposition~\ref{prop:proj} applies to the map~\eqref{eq:proj}; the $\varepsilon$ regularisation and the final floating-point clip make the implemented restoration approximate.
+
+\begin{proposition}[Bounded and total-restoring]
+\label{prop:proj}
+If $\tilde s\in[\ell,h]^N$ and $M_t\in[N\ell,Nh]$, then $R_{M_t}(\tilde s)\in[\ell,h]^N$ and $\sum_i R_{M_t}(\tilde s)_i=M_t$. If $M_t$ lies outside that interval, the output remains in $[\ell,h]^N$ and saturates at the nearest bound. If the incoming state lies in $[\ell,h]^N$, then $M_t\in[N\ell,Nh]$ holds automatically.
+\end{proposition}
+\begin{proof}
+Take $d>0$ and $\Sigma_r>0$; the case $d<0$ is symmetric and the remaining cases are the identity. Then $r_i\ge0$ and $\Sigma_r=Nh-\sum_j\tilde s_j$. Let $\lambda=\min(d/\Sigma_r,1)\in(0,1]$. Each output $\tilde s_i+\lambda(h-\tilde s_i)$ is a convex combination of $\tilde s_i$ and $h$, so it lies in $[\ell,h]$. The total added is $\lambda\Sigma_r$, which equals $d$ when $M_t\le Nh$ (then $d\le\Sigma_r$); otherwise $\lambda=1$ and every cell equals $h$. The last statement holds because the sum of $N$ values in $[\ell,h]$ lies in $[N\ell,Nh]$. For the uniform offset, a cell with $\tilde s_i=h$ receives $h+d/N>h$ whenever $d>0$.
+\end{proof}
+
+$R$ is a restoration onto the feasible set, not a Euclidean projection. It is piecewise smooth: it fails to be differentiable where the clip activates, where $d$ changes sign, and where $|d|=\Sigma_r$, a set of measure zero, so the model is trained end to end through it. Three caveats apply. The bounds $[\ell,h]$ are not physical admissibility limits: they are measured from a short solver rollout and widened by 5\% of their span. The restored total is the previous step's numerical total, not an exactly represented initial total. And the step is not local: per field and step it needs two global reductions (for $d$ and $\Sigma_r$), so a bounded model loses the strict locality of the unbounded rule.
+
+\subsection{The model family}
+\label{sec:family}
+
+All flux-form models share the update~\eqref{eq:multifield} and differ only in the network that produces the flux. \textbf{PI-NCA} is the compact rule above (4,576 parameters for one field; 5,280 for the three shallow-water fields). \textbf{MC-PI-NCA} is the same rule at a larger width (48 perception and 96 hidden channels; 9,936 parameters). \textbf{MS-PI-NCA} replaces the single perception by three dilated $3\times3$ convolutions with dilations $1,2,4$ \citep{yu2016multiscale} (5,520 parameters). \textbf{SF-PI-NCA} adds a global spectral stream (two Fourier layers of width 16 with 8 modes) to the local flux and restores each field's total with a uniform per-field offset; its total is conserved by that projection rather than by the divergence alone, and it is a hybrid rather than a pure cellular automaton (134,225 parameters). The suffix \textbf{+B} denotes the bound restoration of Section~\ref{sec:proj}. Reporting only a favourable subset of trained variants inflates apparent rankings \citep{mcgreivy2024weak}, so all six flux-form models appear in the complete main benchmark matrix.
+
+\subsection{Training objective}
+
+Every model, flux-form or baseline, is rolled out for $K$ steps from a training state $s_0$, and the loss is the mean squared error of the final state against the reference:
+\begin{equation}
+  \mathcal{L}(\theta)=\mathrm{MSE}\big(g_\theta^{K}(s_0),\,S^{K}(s_0)\big),
+  \label{eq:loss}
+\end{equation}
+averaged over cells, channels and the batch, with gradients propagated through all $K$ steps of the model's own trajectory. Channels are not re-weighted or normalised, so on multi-field problems larger-magnitude fields dominate the loss. No term refers to conservation. For the main and confirmation protocols $K=12$; other groups use the horizons given in Table~\ref{tab:scales} and their captions.
+
+%=====================================================================
+\section{Experimental design}
+\label{sec:setup}
+
+\subsection{Phenomena, reference solvers and what they conserve}
+
+Table~\ref{tab:pdes} lists the ten periodic problems. All solvers are differentiable JAX implementations on a grid with unit cell spacing; Navier--Stokes is pseudo-spectral on a $2\pi$-periodic domain with an exact integrating factor for viscosity and explicit Euler for advection. Two solver settings were corrected before any experiment. The Gray--Scott time step was reduced from 2.0 to 1.0 because the original exceeds the explicit diffusion limit $\Delta x^2/(4D_u)=1.25$. The Cahn--Hilliard time step was reduced from 0.5 to 0.02: linearising about $u=0$ gives the explicit limit $2/(8+64\epsilon^2)\approx0.23$, and about $|u|=1$, where the effective diffusivity is $3u^2-1=2$, it tightens to $2/(16+64\epsilon^2)\approx0.12$; $\Delta t=0.02$ satisfies both.
+
+We audited each reference over the evaluation horizon (48 steps from the 32 evaluation initial conditions of seeds 0--3; Table~\ref{tab:pdes}, last column). The scale of a field is $\sum_i|s_i|$, taking the larger of its initial and final values so that fields that start with zero total (momenta, wave velocity) are measured on a meaningful scale. Four findings matter for interpretation:
+\begin{itemize}
+  \item Heat, advection--diffusion, shallow water and wave conserve their totals to $\sim10^{-8}$ of their scale, and the shallow-water height floor ($h\ge10^{-4}$) never activates.
+  \item \textbf{The Cahn--Hilliard reference is not exactly conservative.} Its clip to $[-1,1]$ is active on 20 of the 48 steps and binds on 1.5\% of cells per step on average (up to 9.7\%), and the reference total changes by $7.7\times10^{-4}$ of its scale on average (at most $2.2\times10^{-3}$). The target is therefore a clipped discrete map that conserves approximately, and the bound restoration enforces exact conservation that the target itself does not have. The Cahn--Hilliard equation itself has no general maximum principle; the range is a property of this solver.
+  \item \textbf{Allen--Cahn barely changes its total} ($8.8\times10^{-4}$), although its equation contains a reaction term, because its initial conditions start in the potential wells and only slow interface motion follows. The conservation constraint is nearly inactive there.
+  \item \textbf{The Navier--Stokes reference diverges on some initial conditions.} On 5 of the 80 evaluation initial conditions of the ten-seed run (2 of 40 in the five-seed run), the maximum vorticity grows by orders of magnitude within 48 steps; we attribute this to explicit-Euler advection without dealiasing. Every model then has an error of about 0.98 on those conditions (Table~\ref{tab:nsclean}). We report Navier--Stokes results both as recorded and with these five conditions excluded; rankings are unchanged, absolute errors are not. Training trajectories were drawn from the same distribution, so a similar fraction of training targets is affected.
+\end{itemize}
+The wave problem needs a separate remark. In first-order form $u_t=v$, $v_t=c^2\nabla^2u$, the total of $u$ is constant only because the initial velocity has zero total. The $v$ update is a discrete divergence, but the $u$ update $\Delta t\, v$ is a pointwise copy that a local flux of the current state cannot represent exactly (it would require inverting the divergence, a non-local operation). Wave therefore satisfies the conservation label only for these initial conditions, and the flux model can only approximate its $u$ update.
+
+\begin{table}[t]
+\centering
+\caption{\textbf{The ten phenomena and what their references conserve.} ``Conserved'' describes the governing equation; the last column is the measured change of the reference's total over the 48-step horizon as a fraction of the field scale $\sum|s|$ (mean over 32 evaluation ICs, maximum over fields). Coefficients are those of the reference solvers; $\Delta x=1$ except for Navier--Stokes ($2\pi$-periodic, pseudo-spectral).}
+\label{tab:pdes}
+\small
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}l l l c l l@{}}
+\toprule
+Phenomenon & Fields & Governing form & Conserved & Coefficients, $\Delta t$ & Reference change of total \\
+\midrule
+Heat & $u$ & $u_t=\alpha\nabla^2u$ & yes & $\alpha=0.5$, $\Delta t=0.1$ & $4\times10^{-9}$ \\
+Advection--diffusion & $u$ & $u_t=D\nabla^2u-\mathbf{v}\cdot\nabla u$ & yes & $D=0.1$, $\mathbf{v}=(0.3,0.2)$, $\Delta t=0.08$ & $6\times10^{-9}$ \\
+Shallow water & $h,hu,hv$ & conservative SWE, $g=1$ & yes & RK4, $\Delta t=0.05$ & $7\times10^{-9}$ \\
+Wave & $u,v$ & $u_t=v,\; v_t=c^2\nabla^2u$ & for these ICs$^{a}$ & $c=0.5$, $\Delta t=0.05$ & $1\times10^{-8}$ \\
+Cahn--Hilliard & $u$ & $u_t=\nabla^2(u^3-u-\epsilon^2\nabla^2u)$ & yes; ref.\ clips & $\epsilon^2=0.01$, $\Delta t=0.02$ & $7.7\times10^{-4}$ \\
+Allen--Cahn & $u$ & $u_t=\epsilon^2\nabla^2u+u-u^3$ & no & $\epsilon^2=0.01$, $\Delta t=0.04$ & $8.8\times10^{-4}$ \\
+Navier--Stokes & $\omega$ & $\omega_t+\mathbf{u}\cdot\nabla\omega=\nu\nabla^2\omega$, $\nabla^2\psi=-\omega$ & mean only & $\nu=10^{-2}$, $\Delta t=0.05$ & $3\times10^{-8}$ (stable ICs) \\
+Gray--Scott & $u,v$ & $u_t=D_u\nabla^2u-uv^2+F(1-u)$, \dots & no & $D_u=0.2$, $D_v=0.05$, $F=0.035$, $k=0.065$, $\Delta t=1$ & 0.46 \\
+Nagumo & $u$ & $u_t=D\nabla^2u+u(1-u)(u-a)$ & no & $D=0.1$, $a=0.3$, $\Delta t=0.1$ & 0.38 \\
+FitzHugh--Nagumo & $u,v$ & activator--inhibitor & no & $D_u=0.5$, $D_v=0.1$, $\tau=12.5$, $\Delta t=0.1$ & 1.00 \\
+\bottomrule
+\end{tabular}}
+
+\smallskip
+\raggedright\footnotesize $^{a}$The total of $u$ is conserved because the initial velocity is zero, so $\sum v=0$ for all time; the $u$ update is not a local flux divergence (see text). The full Gray--Scott and FitzHugh--Nagumo right-hand sides are $v_t=D_v\nabla^2v+uv^2-(F+k)v$ and $u_t=D_u\nabla^2u+(u-u^3/3-v)/\tau$, $v_t=D_v\nabla^2v+\varepsilon(u+a-bv)$ with $a=0.7$, $b=0.8$, $\varepsilon=0.08$.
+\end{table}
+
+\paragraph{What the benchmark measures.} Several targets are easy in a specific sense, and we state it so that rankings are read correctly. The heat, advection--diffusion and wave-velocity references are linear $3\times3$ stencils: a linear $3\times3$ convolution reproduces them exactly, and so does a linear flux, since $F_a(i)=\alpha\Delta t\,(s_i-s_{i+e_a})$ gives $\Dh F=\alpha\Delta t\,\nabla_h^2 s$ and $F_a(i)=v_a\Delta t\,(s_i+s_{i+e_a})/2$ reproduces central-difference advection. All learned models stop between $10^{-3}$ and $10^{-2}$ relative error on these problems, so their rankings measure how well each architecture is optimised towards a representable linear map under a fixed budget, not representational capacity. Time steps are small (Courant and diffusion numbers between 0.02 and 0.05), so these problems also do not test long-range transport per step. The Cahn--Hilliard interface width $\sqrt2\epsilon\approx0.14$ cells is far below the grid spacing, and Allen--Cahn's neighbour coupling per step ($\epsilon^2\Delta t\approx4\times10^{-4}$) is weak; both are best read as discrete-map benchmarks rather than resolved phase-field dynamics. Results from our solvers are not comparable with published PDEBench or APEBench values.
+
+\subsection{Models and baselines}
+
+Besides the six flux-form models we train the standard NCA of~\eqref{eq:nca} (48 perception and 64 hidden channels; 6,784 parameters), an FNO \citep{li2021fno} at standard size (width 24, 8 modes, depth 4; 592,897 parameters, of which 589,824 are spectral weights) and at the NCA budget (FNO-S: width 8, 4 modes, depth 2; 8,433), a residual CNN \citep{he2016deep} with circular padding at full size (ResNet: width 32, depth 4; 74,336) and at the NCA budget (ResNet-S: width 12, depth 2; 5,364), a two-level U-Net \citep{ronneberger2015unet} at full size (width 24; 265,104) and at the NCA budget (U-Net-S: width 4; 7,464), and the identity emulator $g(x)=x$. Counts are for one field. Every learned model has a zero-initialised output head and therefore starts as the identity. The standard NCA is wider than PI-NCA, so the PI-NCA--NCA comparison changes both the head and the backbone; the matched-backbone head swap of Section~\ref{sec:ablation} is the controlled comparison. Table~\ref{tab:flops} gives analytic per-cell compute: parameter count is a poor proxy for cost, because the FNO's spectral weights act on only 64 Fourier modes.
+
+\subsection{Protocol}
+
+\paragraph{One model per phenomenon.} Every phenomenon is a separate learning problem. For each combination of architecture, phenomenon and seed we train a new network from a fresh random initialisation, on trajectories of that phenomenon only; no weights, normalisation statistics or training data are shared across phenomena, and there is no multi-task or pre-trained model. Training and evaluation initial conditions are both drawn from the initial-condition family of that phenomenon (Table~\ref{tab:ics}), so a model is always evaluated on held-out conditions of the equation it was trained on. Heat and advection--diffusion use the same family (Gaussian blobs), so they share initial fields but not targets.
+
+All main two-dimensional results use one protocol: a $48^2$ grid, $K=12$ training steps, 48 evaluation steps, and 1,200 AdamW \citep{loshchilov2019decoupled} steps with learning rate $10^{-3}$ held constant after a 30-step linear warm-up from $2\times10^{-4}$, weight decay $10^{-5}$, and He initialisation; no learning-rate decay or weight averaging is used. Each step draws a fresh batch of 32 initial conditions (Table~\ref{tab:ics}), so training sees 38,400 initial conditions without reuse. The full-size ResNet uses batch 16 because batch 32 exceeded device memory and so sees half as many. No per-architecture tuning was performed. All computations are in single precision.
+
+\paragraph{Pre-seeding.} Before each training rollout the solver is run for ten steps from the sampled initial condition, and the emulator and solver both start from the resulting, smoother state. Evaluation starts from the raw sampled conditions without pre-seeding, so the first evaluation steps are slightly out of the training distribution. Cahn--Hilliard is the exception: pre-seeding is disabled because its solutions coarsen quickly, and its evaluation covers the spinodal and early-coarsening transient.
+
+\paragraph{Divergence guard.} In both training and evaluation, every model's state is clamped after each step to $1.25$ times the measured range of the reference. The guard keeps diverging models from producing meaningless numbers, but it is part of the evaluated pipeline: when an unbounded flux model's rollout reaches the clamp, the clamp removes mass that the update had conserved. This is why unbounded flux models show a nonzero drift on Cahn--Hilliard (Section~\ref{sec:mass}). Section~\ref{sec:stability} removes the guard.
+
+\subsection{Evaluation and statistics}
+\label{sec:stats}
+
+Each trained network is evaluated on eight held-out initial conditions of its own phenomenon, drawn from the stream $\mathrm{seed}+10{,}000$, which is disjoint from the training stream; all models see the same conditions in the same order. The primary metric (``error'') is the relative $L_2$ error at the end of the 48-step rollout, computed per initial condition over the concatenated fields and averaged. Because the eight conditions of one seed share one trained network, \textbf{the unit of replication is the training seed}. For a comparison of model A against model B we report (i) the error of each model as the mean over seeds $\pm$ the standard deviation of the per-seed means; (ii) the ratio of mean errors B/A with a hierarchical bootstrap 95\% interval that resamples seeds and then initial conditions within each seed (10,000 resamples); (iii) the number of seeds on which A has the lower mean error; and (iv) an exact two-sided sign-flip test on the per-seed mean differences, $p_{\mathrm{seed}}$. With five seeds the smallest attainable $p_{\mathrm{seed}}$ is $2/32=0.0625$ and with ten seeds $2/1024$, so five-seed comparisons cannot reach conventional significance however consistent they are. We therefore describe a difference as \emph{consistent} when its bootstrap interval excludes 1, and report $p_{\mathrm{seed}}$ alongside. With only five or ten clusters the bootstrap is itself approximate. The comparison families are fixed in Tables~\ref{tab:claims}, \ref{tab:ablation} and~\ref{tab:vsnca}; the main-claim family was selected after the results were seen. Treating the 40 or 80 initial conditions as independent observations would yield far smaller $p$-values; we do not report such tests because they ignore the shared training seed.
+
+Mass drift is $|\sum_i \hat s_{T,i}-\sum_i s_{0,i}|$ at the end of the rollout. In the recorded results it is lumped over fields; per-field values were recorded for one seed and are reported separately for shallow water. We normalise drift by the field scale $\sum_i|s_i|$ and compare it with the float32 summation floor, the discrepancy between single- and double-precision sums of the initial field.
+
+\subsection{Data sources and scales}
+
+Every number comes from saved experiment outputs or from deterministic computations on the reference solvers; none is transcribed by hand. Table~\ref{tab:scales} lists the experiment groups; rankings are only compared within a group.
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Experiment groups.} Each table and figure draws on one group. ``ICs'' is the number of held-out initial conditions per model and phenomenon. Groups marked exploratory have one or two seeds and are reported descriptively.}
+\label{tab:scales}
+\small
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}l l l l l@{}}
+\toprule
+Group & Grid & Training & Seeds (ICs) & Used for \\
+\midrule
+Main matrix & $48^2$ & 1,200 steps, batch 32 & 5 (40) & all ten phenomena, fourteen models, ablations \\
+Confirmation & $48^2$ & 1,200 steps, batch 32 & 10 (80) & heat, Cahn--Hilliard, Navier--Stokes \\
+Larger grid & $64^2$ & 2,000 steps, batch 64 & 3 & replication with nine models \\
+Three dimensions (exploratory) & $24^3$, $32^3$ & 600 / 800 steps & 1 & six phenomena, seven models \\
+Head transfer (exploratory) & $24^2$ & 250 steps, batch 8, $K=8$ & 2 (16) & flux head on other backbones, FINN-style, lumped \\
+Controls, main protocol & $48^2$ & 1,200 steps, batch 32 & 5 (40) & flux head on other backbones, FINN-style, projection; limiter; clipped baselines \\
+Extra seeds & $48^2$ & 1,200 steps, batch 32 & 10 (80) & seeds 10--19 on heat and Cahn--Hilliard (twenty in total) \\
+Recipe sweep (exploratory) & $48^2$ & 1,200 steps, batch 32 & 1 (8) & learning rate $3\times10^{-3}$ and cosine decay for the models in Table~\ref{tab:claims} \\
+Recipe check & $48^2$ & 1,200 steps, batch 32 & 5 (40), 10 (80) & learning rate $3\times10^{-3}$ on the comparisons the sweep moved \\
+Stress tests (exploratory) & $16^2$ & reduced & 1 (8--32) & guard-free stability, distribution shift \\
+Reference audit & $48^2$ & none & 4 (32) & conservation and divergence of the reference solvers \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+%=====================================================================
+\section{Results}
+\label{sec:results}
+
+\subsection{Overview}
+\label{sec:overview}
+
+Figure~\ref{fig:regime} shows every model's error relative to the best model on each phenomenon, and Table~\ref{tab:matrix} gives absolute values; seed-to-seed variation is in Table~\ref{tab:seedcv}. On the phenomena whose fields are conserved, every flux-form model is within a factor of 4.5 of the best model. On Nagumo every flux-form model matches the identity floor to within 1\%, and on FitzHugh--Nagumo every flux-form model has an error of 0.99, only modestly below the floor of 1.14, so they learn little useful dynamics, while every unconstrained model learns them. Navier--Stokes and Allen--Cahn favour models with global reach.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{fig_regime_map.pdf}
+  \caption{\textbf{Every model on every phenomenon} (main matrix, $48^2$, five seeds). Each cell is the model's mean error divided by the best mean error on that phenomenon (1 = best; bold = best two). Rows above the first white line are flux-form models;between the lines are unconstrained learned baselines; the last row is the identity floor. Phenomena left of the vertical line conserve every field (blue labels); the others contain reactions or global coupling (orange labels). Navier--Stokes values include the five initial conditions on which the reference diverges (Table~\ref{tab:nsclean}). The FINN-style network was not trained under this protocol; its comparison with PI-NCA is in Section~\ref{sec:transfer}.}
+  \label{fig:regime}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Main matrix: mean per-IC relative $L_2$ error at the end of the 48-step rollout} ($48^2$, five seeds, 40 ICs per cell). Bold: best; underlined: second best (by mean; Table~\ref{tab:claims} shows which differences are consistent across seeds). Parameters are for one field. Abbreviations: AD advection--diffusion, SW shallow water, CH Cahn--Hilliard, AC Allen--Cahn, NS Navier--Stokes (all ICs, including two with a diverging reference), GS Gray--Scott, Nag.\ Nagumo, FHN FitzHugh--Nagumo; +B: bound restoration. The U-Net's Allen--Cahn mean is dominated by a few diverging rollouts; its median is $0.049$.}
+\label{tab:matrix}
+\small
+\resizebox{\linewidth}{!}{%
+%%TABLE:matrix48%%
+}
+\end{table}
+
+\subsection{Effect of the flux head}
+\label{sec:vsnca}
+
+\paragraph{Matched backbone.} The controlled test changes only the output head of an otherwise identical network (4,576 against 4,544 parameters; Table~\ref{tab:ablation}). On heat the flux head lowers error by $4.4\times$ (95\% interval $[2.4, 7.6]$, lower on all five seeds); on Nagumo it raises error by $24\times$ (higher on all five seeds). The head holds the total to below $10^{-4}$ in absolute terms on both problems, which is correct for heat and wrong for Nagumo, whose reaction changes the total by about 700 units over the rollout. This head swap covers only these two phenomena; extending it to all ten is the most direct missing control.
+
+\paragraph{Reference comparison with the standard NCA.} Figure~\ref{fig:vsnca} and Table~\ref{tab:vsnca} compare PI-NCA with the standard NCA on all ten phenomena. This comparison changes both the head and the width, so only part of each ratio is attributable to the head: on heat, the matched residual twin is already $1.7\times$ more accurate than the standard NCA, leaving the $4.4\times$ above for the head. PI-NCA has consistently lower error on heat ($7.9\times$), advection--diffusion ($4.0\times$), shallow water ($2.3\times$), wave ($1.5\times$), Navier--Stokes ($1.3\times$) and Cahn--Hilliard ($1.2\times$). On Gray--Scott the interval barely excludes 1 and only three of five seeds agree; on Navier--Stokes and Gray--Scott the standard NCA is worse than the identity floor, so those two ratios mostly reflect a failing baseline. The interpretable improvements are therefore heat, advection--diffusion, shallow water and wave. There is no difference on Allen--Cahn, and the standard NCA is $25\times$ and $19\times$ more accurate on Nagumo and FitzHugh--Nagumo.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{fig_vs_nca.pdf}
+  \caption{\textbf{PI-NCA against the standard NCA} (main matrix). Bars: ratio of mean errors (above 1 favours PI-NCA); error bars: hierarchical bootstrap 95\% interval over seeds and ICs; dots: per-seed ratios; numbers: seeds on which PI-NCA has the lower error. Blue: interval above 1; orange: below 1; grey: includes 1. The two models also differ in width, so the ratio is not a pure head effect (see the matched head swap in Table~\ref{tab:ablation}).}
+  \label{fig:vsnca}
+\end{figure}
+
+\paragraph{What predicts the direction.} The binary label ``conserved'' predicts the sign only coarsely. Figure~\ref{fig:source} plots the PI-NCA/NCA ratio against the measured change of the reference's own total (Table~\ref{tab:pdes}). Every phenomenon whose reference conserves to round-off favours the flux model. Allen--Cahn, whose total changes by $10^{-3}$, shows no effect despite a reaction term. Nagumo and FitzHugh--Nagumo, whose totals change by 38\% and 100\%, show the largest losses. Gray--Scott, whose total changes by 46\%, is the exception: there the comparison is dominated by the standard NCA performing worse than doing nothing. With ten points and one confounded case this is a descriptive regularity, not a fitted rule; a controlled sweep of source strength on one problem would test it directly.
+
+\begin{figure}[t]
+  \centering
+  \begin{minipage}[t]{0.49\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{fig_source.pdf}
+    \caption{\textbf{Source strength and the effect of the flux prior.} Horizontal axis: change of the reference's own total over the horizon, as a fraction of the field scale (Table~\ref{tab:pdes}); vertical axis: NCA/PI-NCA error ratio with its 95\% seed-level interval. Blue: conserved phenomena.}
+    \label{fig:source}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.49\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{fig_growth.pdf}
+    \caption{\textbf{Error accumulation on heat} (confirmation group, ten seeds). Mean error at one to four quarters of the 48-step evaluation horizon; training uses $K=12$ steps. The unconstrained NCA accumulates error fastest.}
+    \label{fig:growth}
+  \end{minipage}
+\end{figure}
+
+\subsection{Where flux-form models lead, and where they do not}
+\label{sec:lead}
+
+Figure~\ref{fig:pareto} places models by accuracy and analytic per-cell compute on four conservative phenomena, and Table~\ref{tab:claims} gives the seed-level comparisons.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.86\linewidth]{fig_pareto.pdf}
+  \caption{\textbf{Accuracy against per-cell compute} (analytic FLOPs per cell per step, Table~\ref{tab:flops}). Filled circles: flux-form models; open squares: unconstrained models (orange: NCA and CNNs; green: FNO). The dotted line is the identity floor. Shallow water and advection--diffusion use the main matrix (five seeds); Cahn--Hilliard and heat the confirmation group (ten seeds). Bounded variants are plotted at the cost of their base model.}
+  \label{fig:pareto}
+\end{figure}
+
+\paragraph{Shallow water: the clearest result.} Shallow water is the problem the per-field construction is built for. PI-NCA ($0.00709\pm0.0017$) and MC-PI-NCA ($0.00742\pm0.0014$) have the two lowest mean errors of the fourteen models. Both are consistently more accurate than the FNO (ratios $1.23$ $[1.06,1.52]$ with four of five seeds, and $1.17$ $[1.09,1.27]$ with five of five), than the U-Net, and than the parameter-matched ResNet-S ($1.70$ $[1.31,2.41]$). The FNO costs $1.4\times$ PI-NCA's per-cell FLOPs and the U-Net $14\times$. In the one seed for which per-field drift was recorded, the flux models hold each of the three fields' totals to within $3\times10^{-7}$ of its scale, against $5\times10^{-3}$ to $3\times10^{-2}$ for the FNO's momenta and up to 98\% for the standard NCA's (Table~\ref{tab:swfield}). The reference conserves to $10^{-8}$, so these differences measure emulator quality. Two controls trained under the same protocol (Section~\ref{sec:transfer}) qualify this lead: the FNO with a flux head is more accurate still ($0.0063$), and PI-NCA is more accurate than a facewise FINN-style network ($1.20\times$, five of five seeds).
+
+\paragraph{Cahn--Hilliard: a clipping result.} With the bound restoration, MS-PI-NCA+B ($0.357$) and PI-NCA+B ($0.368$) have the two lowest mean errors across ten seeds and cannot be separated from each other ($1.03$ $[0.97,1.09]$; over twenty seeds $1.01$ $[0.97,1.05]$, Table~\ref{tab:seeds}). Both are consistently more accurate than the strongest unconstrained model, the full ResNet ($1.26$ $[1.16,1.38]$, nine of ten seeds, $p_{\mathrm{seed}}=0.004$), and than the FNO ($1.77$, ten of ten). Three facts limit this result. First, the gain over the unbounded flux model comes from the clip (Section~\ref{sec:ablation}). Second, in the main benchmark only the flux models received the clip, so the comparison in Table~\ref{tab:claims} is ``flux plus clip'' against ``no clip''. We therefore also trained every unconstrained baseline with the same clip and total restoration (seeds 0--4; Figure~\ref{fig:bounds}, Table~\ref{tab:bounds}). The clip improves the NCA, ResNet, ResNet-S, U-Net and U-Net-S by $1.3$--$1.5\times$ on every seed and leaves the FNOs unchanged. With it, the full ResNet ($0.339$) is more accurate than both bounded flux models on every seed ($1.06\times$ and $1.11\times$), and the U-Net ($0.345$) is level with MS-PI-NCA+B and more accurate than PI-NCA+B on four of five seeds; the bounded flux models keep lower mean errors than the clipped compact baselines (resolved against U-Net-S on every seed) and the FNOs. Replacing clip and restoration by the local flux limiter of Section~\ref{sec:ablation} lowers the flux models' error further: PI-NCA and MS-PI-NCA with the limiter ($0.259$ and $0.253$) are $1.3\times$ more accurate than the clipped ResNet and U-Net on every seed, and have a lower mean error than the FINN-style network discussed next, a difference not resolved at five seeds. Third, the target is a clipped, under-resolved discrete map whose own total changes by $\sim10^{-3}$ (Section~\ref{sec:setup}). Under the same protocol, the flux head does not help any other backbone on this problem, and an unbounded FINN-style network is $1.8\times$ more accurate than PI-NCA and has a lower mean error than both bounded flux models ($0.29$ against $0.36$ and $0.38$ on seeds 0--4), a difference not resolved at five seeds (Section~\ref{sec:transfer}). A higher learning rate improves most Cahn--Hilliard models, but over five seeds both bounded flux models remain more accurate than the ResNet at each model's better setting (Section~\ref{sec:recipe}). The absolute accuracy is also modest: $0.36$ against $0.92$ for the identity floor and $0.044$ for the solver's own timestep error.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{fig_bounds.pdf}
+  \caption{\textbf{Where the Cahn--Hilliard accuracy comes from} (main protocol, seeds 0--4; small markers are per-seed means, bars are means over seeds). Open circles: no bound. Arrows to filled circles: the same model with the clip and total restoration (for the flux models, PI-NCA+B and MS-PI-NCA+B). Dashed arrows to diamonds: the flux models with the local flux limiter instead. The bound helps every convolutional model about as much as it helps the flux models, and does not help the FNOs; the limiter gives the lowest errors. The unbounded FINN-style network is shown for reference.}
+  \label{fig:bounds}
+\end{figure}
+
+\paragraph{Advection--diffusion: no resolved difference from the FNO.} PI-NCA ($0.00150$) is consistently more accurate than the U-Net ($2.3\times$), the ResNet ($3.1\times$) and ResNet-S ($3.7\times$), and its difference from the FNO is not consistent across seeds. Because this was the closest comparison in the five-seed matrix, we trained both models on five further seeds: over ten seeds PI-NCA ($0.00164$) and the FNO ($0.00145$) are each better on five, and the interval still includes 1 ($0.88$ $[0.66,1.18]$). Both errors are far below the reference's own error against the closed-form solution ($0.0047$). This says that both models reproduce the solver closely; it does not rank their accuracy against the continuum. For emulator $\hat u$, reference $r$ and true solution $u$, $\|\hat u-u\|\le\|\hat u-r\|+\|r-u\|$, so here the continuum error may be dominated by the reference's own error, and the emulator--reference errors cannot rank the emulators against the continuum; that would require scoring against the closed-form solution directly.
+
+\paragraph{Heat: at most a small advantage over CNNs.} The FNO has by far the lowest mean error on heat ($0.00145$), followed by SF-PI-NCA ($0.0034$), MS-PI-NCA ($0.0037$) and MC-PI-NCA ($0.0038$). The compact flux models are not consistently different from the U-Net or from the parameter-matched ResNet-S: every interval comparing MC-PI-NCA, MS-PI-NCA or PI-NCA ($0.0061$) with these baselines in Table~\ref{tab:claims} includes 1. With ten further seeds (twenty in total; Table~\ref{tab:seeds}), MS-PI-NCA becomes consistently more accurate than the U-Net by a small margin ($1.16\times$ $[1.02,1.32]$, 14 of 20 seeds, $p_{\mathrm{seed}}=0.029$), while the intervals for MC-PI-NCA and PI-NCA still include 1. Part of the reason is large seed-to-seed variation of the compact flux models. Four independent runs of the identical PI-NCA architecture on heat give means between $0.0064$ and $0.0088$, and individual seeds range from $0.0015$ to $0.0155$ (Table~\ref{tab:replicates}). On heat, the flux head is worth having relative to a residual head on the same backbone, but it does not make the compact PI-NCA better than a small CNN.
+
+\paragraph{Navier--Stokes.} With the five diverged-reference conditions excluded, the FNO ($0.028$), SF-PI-NCA ($0.035$) and the U-Net ($0.056$) lead, MS-PI-NCA follows ($0.28$), and PI-NCA ($0.41$) is consistently better than the identity floor ($0.48$; ten of ten seeds), which the standard NCA ($0.50$) is not (Table~\ref{tab:nsclean}). The spectral hybrid is consistently less accurate than the FNO ($0.81$ $[0.71,0.92]$ on clean conditions) while conserving mean vorticity.
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Seed-level comparisons behind the main claims.} $^{\dagger}$: ten seeds, the five of the main matrix and five trained later under the same protocol. Errors are means over seeds $\pm$ the standard deviation of per-seed means. ``B/A'' is the ratio of mean errors with a hierarchical bootstrap 95\% interval over seeds and ICs; bold marks intervals that exclude 1. ``Seeds A$<$B'' counts seeds on which A has the lower mean error. $p_{\mathrm{seed}}$: exact two-sided sign-flip test over seeds (minimum attainable 0.0625 with five seeds, 0.002 with ten). Heat, Cahn--Hilliard and Navier--Stokes use the ten-seed confirmation group (Navier--Stokes: all ICs as recorded); the others the five-seed main matrix. The family was chosen after the results were seen.}
+\label{tab:claims}
+\small
+\resizebox{\linewidth}{!}{%
+%%TABLE:claims%%
+}
+\end{table}
+
+\subsection{Conservation in practice}
+\label{sec:mass}
+
+Figure~\ref{fig:mass} and Table~\ref{tab:drift} report end-of-rollout drift normalised by the field scale. Every flux-form model whose rollout the guard does not clamp stays between $2.5\times10^{-8}$ and $3.2\times10^{-7}$ of the scale, at or below the float32 summation floor ($4.5$--$5.5\times10^{-7}$). Every unconstrained learned model, including the parameter-matched ones, drifts by $6\times10^{-4}$ to $2\times10^{-2}$ of the scale on heat, advection--diffusion, shallow water and wave, three to five orders of magnitude more. In absolute terms this is one to 65 units of a total of about 2,700. Unbounded flux models drift by $1$--$2\times10^{-2}$ on Cahn--Hilliard because the divergence guard clamps their rollouts; with the restoration step the drift returns to $\sim3\times10^{-8}$. Figure~\ref{fig:rollouts} shows representative rollouts and the relative change of the total over time. On Nagumo the same property is a defect: the reference's total grows by almost 80\% over 64 steps while the flux model's cannot move.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{fig_mass.pdf}
+  \caption{\textbf{End-of-rollout drift normalised by the field scale} $\sum|s|$ (log scale; blue: flux-form; orange: unconstrained). Heat uses the confirmation group, shallow water the main matrix (drift lumped over the three fields, as recorded; per-field values in Table~\ref{tab:swfield}). The grey band marks the float32 summation floor.}
+  \label{fig:mass}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.94\linewidth]{fig_rollouts.pdf}
+  \caption{\textbf{Representative rollouts} for one held-out initial condition each (grid $48^2$; the rollout extends to 64 steps, beyond the 48-step evaluation horizon marked by the dotted line). Rows: solver, model, absolute error (per-row colour scale). Right: relative change of the field total; the grey band is single-precision round-off. These trajectories come from a shorter visualisation run (400 training steps) and are illustrative only.}
+  \label{fig:rollouts}
+\end{figure}
+
+\subsection{Controlled ablations}
+\label{sec:ablation}
+
+Figure~\ref{fig:ablation} and Table~\ref{tab:ablation} isolate three design choices, each changing one element on an otherwise identical model.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{fig_ablation.pdf}
+  \caption{\textbf{Controlled ablations} (main matrix protocol, five seeds). (a) Flux head against a residual head on an identical backbone. (b) Bound handling on Cahn--Hilliard with the MS-PI-NCA backbone: the clip removes most of the error; restoring the total afterwards (uniformly or by headroom) keeps the accuracy and reduces the drift ($\Delta m$) from about 20 units to $10^{-4}$--$10^{-5}$. (c) Perception reach with the flux head fixed.}
+  \label{fig:ablation}
+\end{figure}
+
+\paragraph{Perception reach.} With the flux head fixed, a dilated $\{1,2,4\}$ perception lowers the error relative to $3\times3$ consistently on Navier--Stokes ($1.39\times$ $[1.24,1.60]$) and on heat ($2.1\times$ $[1.2,3.8]$, four of five seeds); a $5\times5$ perception is not consistently better on either. The dilated variant has twice the parameters, so this ablation does not separate reach from capacity; the similar-size MS-PI-NCA (5,520 against 4,576 parameters) confirms the Navier--Stokes trend ($1.35\times$ over PI-NCA, ten of ten seeds).
+
+\paragraph{Bound handling.} On Cahn--Hilliard, enabling the restoration on PI-NCA lowers the ten-seed error from $0.528$ to $0.368$ ($1.43\times$, all ten seeds). Panel (b) of Figure~\ref{fig:ablation} decomposes this on the MS-PI-NCA backbone: clipping alone accounts for the accuracy gain ($0.515\to0.359$), and restoring the total afterwards, uniformly or by headroom, leaves the error unchanged (intervals $[0.99,1.01]$ and $[0.97,1.05]$) while reducing the drift from 19 units to $10^{-4}$ and $5\times10^{-5}$. The restoration therefore makes clipping compatible with conservation; it is not an accuracy device. Proposition~\ref{prop:proj} gives the headroom rule a guarantee that the uniform rule lacks, but in these experiments the practical difference is small. A local flux limiter \citep{boris1973flux,zhang2010maximum} provides the same bound with a strictly local update: each face flux is scaled by the smaller of its donor cell's outflow factor and its receiving cell's inflow factor, so that no cell can leave $[\ell,h]$ and every flux stays antisymmetric. On PI-NCA it replaces clip and restoration with no global step, and over seeds 0--4 its error is $0.259$ against $0.377$ for PI-NCA+B ($1.45\times$, every seed); on the MS-PI-NCA backbone it reaches $0.253$ against $0.359$ ($1.42\times$, every seed; Table~\ref{tab:bounds}). The restoration should be enabled only for genuinely bounded fields: it changes nothing on heat or Allen--Cahn and more than doubles the error on shallow water.
+
+\paragraph{A note on replicate runs.} The head-swap flux model, the $3\times3$ perception model and PI-NCA in the main matrix are the same 4,576-parameter architecture trained on the same seeds with different parameter-initialisation streams (the layers are named differently). Their heat errors ($0.0074$, $0.0088$ and $0.0068$) therefore estimate run-to-run variation, which is substantial (Table~\ref{tab:replicates}). The head-swap value coincides to three digits with the U-Net-S value in Table~\ref{tab:heatpanel} ($0.007376$ against $0.007381$) by chance.
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Ablations at the seed level} (main matrix protocol; the Cahn--Hilliard and heat restoration rows use the ten-seed confirmation group). Notation as in Table~\ref{tab:claims}. ``PI-NCA+B'' is PI-NCA with the bound restoration.}
+\label{tab:ablation}
+\small
+\resizebox{\linewidth}{!}{%
+%%TABLE:ablations%%
+}
+\end{table}
+
+\subsection{Is it the automaton or the flux head?}
+\label{sec:transfer}
+
+The head swap fixes the backbone; it does not say whether a cellular automaton is the right backbone for the head. We trained the same flux head on three other backbones, each against its state-head twin at a parameter difference below 1\%: the full FNO, ResNet-S and U-Net-S. We also trained a FINN-style facewise finite-volume network \citep{praditia2021finn,karlbauer2022composing}, re-implemented as a single module applied unchanged to every phenomenon (4,672 parameters; on each face, a learned diffusive flux proportional to the jump across the face plus a learned advective flux computed from the cell on one side, so each cell's update depends on itself and its four neighbours), with and without a learned source term; and a lumped-conservation control with the PI-NCA trunk, a state head, and a projection that restores only the sum over all fields. These controls ran in the exploratory head-transfer group ($24^2$, 250 training steps, two seeds), so we report them descriptively, with both seeds shown (Figure~\ref{fig:transfer}; Tables~\ref{tab:probe} and~\ref{tab:probeseed}), and do not compare them in absolute terms with the main matrix.
+
+We then repeated the controls that bear on the main claims under the protocol of the main matrix ($48^2$, 1,200 steps, batch 32, seeds 0--4 and the same held-out conditions) on shallow water and Cahn--Hilliard, and added a per-field mean-projected residual control: the PI-NCA trunk with a free increment whose spatial mean is removed field by field, which preserves every field's total exactly, as the flux head does, but by projection instead of divergence (4,544 parameters for one field). Table~\ref{tab:controls} gives the seed-level comparisons. These runs used different hardware from the main matrix; re-training two shallow-water PI-NCA seeds on it reproduced the main-matrix per-seed errors to within 0.1\%.
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Controls under the main protocol} ($48^2$, 1,200 steps, batch 32, seeds 0--4, eight held-out ICs each; reference models from the main matrix, and on Cahn--Hilliard seeds 0--4 of the ten-seed group). Notation as in Table~\ref{tab:claims}. On Cahn--Hilliard, a single field, the lumped and per-field projections coincide.}
+\label{tab:controls}
+\small
+\resizebox{\linewidth}{!}{%
+%%TABLE:review_controls%%
+}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{fig_transfer.pdf}
+  \caption{\textbf{The flux head on other backbones} (exploratory head-transfer group: $24^2$, 250 steps, two seeds). (a) Error of the state-head model divided by that of its flux-head twin; dots are the two seeds; ``NCA'' compares the standard NCA with PI-NCA. (b) Conservative alternatives: FINN-style facewise network, PI-NCA, MC-PI-NCA, a lumped-conservation control, the FNO with and without the flux head, and the standard NCA.}
+  \label{fig:transfer}
+\end{figure}
+
+\paragraph{The head transfers.} On heat and shallow water the flux head lowers the error of every backbone on both seeds: by $2.1\times$ and $2.4\times$ for the FNO, $1.7\times$ and $3.0\times$ for ResNet-S, and $1.5\times$ and $1.3\times$ for U-Net-S. It also transfers conservation; the FNO's heat drift falls from $1.5$ to $2.4\times10^{-4}$ units. On Cahn--Hilliard at this scale the head does not help any backbone and hurts the FNO ($0.78\times$ on both seeds). One flux model, U-Net-S with the flux head on Cahn--Hilliard, shows a drift of 0.032; we attribute it to the divergence guard, which acts after the conservative update, but have not verified this. Under the main protocol the shallow-water result holds on every seed: the flux head lowers the error of the FNO by $1.39\times$ $[1.27,1.55]$, of ResNet-S by $1.39\times$ $[1.11,1.84]$ and of U-Net-S by $1.43\times$ $[1.19,1.84]$, and the FNO with the flux head ($0.0063$) is the most accurate shallow-water model we trained. On Cahn--Hilliard it again hurts the FNO ($0.92\times$, five of five seeds) and resolves no difference for ResNet-S or U-Net-S. The benefit of predicting fluxes is therefore not specific to cellular automata.
+
+\paragraph{FINN-style: stronger on Cahn--Hilliard, weaker on shallow water.} At reduced scale the FINN-style network is more accurate than PI-NCA on all three phenomena and both seeds: by $2.7\times$ on heat, $1.2\times$ on shallow water and $2.5\times$ on Cahn--Hilliard, at a similar parameter count (4,672 against 4,576) and per-step latency. Under the main protocol the shallow-water ranking reverses: PI-NCA is $1.20\times$ more accurate (five of five seeds). On Cahn--Hilliard the FINN-style network remains $1.8\times$ more accurate than PI-NCA (five of five seeds) and has the lowest mean error of any model we trained on that phenomenon, bounded flux models included, although the difference from those is not resolved at five seeds. If the goal is the most accurate conservative local emulator at a fixed budget, neither parameterisation dominates in our measurements. Why the facewise network is stronger on Cahn--Hilliard is not resolved; its explicit jump-proportional diffusive flux is one candidate explanation. Removing conservation from FINN (adding a learned source) makes it $3.3\times$ worse on heat and $1.6\times$ worse on shallow water on both seeds, which is consistent with a benefit from imposing conservation on these problems; on Cahn--Hilliard the source variant is slightly more accurate ($0.065$ against $0.071$, both seeds), although adding the source head also changes the model's parameterisation and capacity; the source variant was not repeated under the main protocol.
+
+\paragraph{Per-field totals, and how they are imposed.} The lumped control keeps the sum over all shallow-water fields to within $7\times10^{-4}$ units, yet its three fields drift by $2.4$, $7.0$ and $4.6$ units, and it is $6.2\times$ less accurate than PI-NCA on both seeds. This is the failure that Proposition~\ref{prop:perfield} excludes. The control differs from PI-NCA in two ways at once, the granularity of conservation and the mechanism (projection rather than divergence), and the per-field mean-projected control separates them. Under the main protocol on shallow water it is $3.1\times$ less accurate than PI-NCA ($[2.4,4.0]$, five of five seeds) and no more accurate than the lumped control ($0.95$ $[0.60,1.42]$). The accuracy gap therefore comes from the mechanism: imposing the totals by projecting a free increment is much less accurate than predicting a flux whose divergence updates the state, while the granularity of the constraint governs the per-field totals but has no resolved effect on accuracy. On Cahn--Hilliard the projection control is within 6\% of PI-NCA (not resolved).
+
+\subsection{Stability without the guard}
+\label{sec:stability}
+
+We removed the guard and ran 96-step rollouts, counting a rollout as failed once it becomes non-finite or exceeds ten times the reference's range (stress group, $16^2$, one seed, eight conditions). On heat and Navier--Stokes no model fails. On Cahn--Hilliard every unbounded model fails, the standard NCA, PI-NCA, MS-PI-NCA, the FNO, the ResNet and the U-Net, with median survival between 58 and 73 steps, and every bounded variant (MS-PI-NCA with clip and uniform or headroom restoration) survives all 96 steps (Figure~\ref{fig:stability}; Table~\ref{tab:stability}). This survival is guaranteed by construction: a bounded model's state cannot exceed the failure threshold. The experiment shows that unbounded models, conservative or not, leave the admissible range on this problem; it does not show that the bounded models' long trajectories are accurate, which we did not measure. We then added clipped versions of every unconstrained baseline (NCA, ResNet, ResNet-S, U-Net, U-Net-S, FNO and FNO-S, each with and without total restoration), PI-NCA+B, and PI-NCA and MS-PI-NCA with the local flux limiter of Section~\ref{sec:ablation}; re-running the original ten models first reproduced their failure statistics exactly. All seventeen added models survive all 96 steps (Table~\ref{tab:stress2}). Survival without the guard is therefore a property of the bound, available to any architecture, not of the flux form. Conservation alone did not prevent failure.
+
+\subsection{Sensitivity to the training recipe}
+\label{sec:recipe}
+
+Every model is trained with one shared recipe (Section~\ref{sec:setup}). To check whether the comparisons of Table~\ref{tab:claims} depend on it, we retrained each model that enters them, on all five phenomena of that table, at a three times higher learning rate ($3\times10^{-3}$) and with the shared rate decayed to zero by a cosine schedule, otherwise unchanged (seed 1, eight held-out conditions), and compared each with the same seed under the shared recipe (Figure~\ref{fig:recipe}, Table~\ref{tab:sweep}). On shallow water the shared recipe remains the best setting for PI-NCA, the other models gain 4--29\% from one of the two changes, and every shallow-water ordering in Table~\ref{tab:claims} is unchanged at each model's best setting. On advection--diffusion the U-Net improves by $1.7\times$ at the higher rate ($0.0022$) but remains behind PI-NCA ($0.0013$), the cosine schedule helps ResNet-S ($2.1\times$), and PI-NCA and the FNO stay within 1\% of each other at their best settings. On Cahn--Hilliard the higher rate improves every model: PI-NCA+B by $1.25\times$ ($0.317$), MS-PI-NCA+B by $1.09\times$ ($0.361$), the FNO by $1.11\times$ and the ResNet most, by $1.30\times$ ($0.371$), whereas the cosine schedule helps none. At each model's better setting PI-NCA+B remains the most accurate of these four on this seed, but MS-PI-NCA+B and the ResNet are within 3\% of each other. On heat, one of the two changes improves every model except MC-PI-NCA, MS-PI-NCA most ($2.0\times$), and on Navier--Stokes the higher rate improves the flux models and the standard NCA by 3--16\% and the cosine schedule improves the FNO by 13\%. At each model's best setting every heat and Navier--Stokes ordering in Table~\ref{tab:claims} keeps its direction on this seed except one: the standard NCA at the higher rate ($0.401$) has a lower error than the identity floor ($0.438$).
+
+We repeated the comparisons that the sweep moved at more seeds, at $3\times10^{-3}$ (Table~\ref{tab:tuned}). On Cahn--Hilliard (seeds 0--4) the higher rate improves PI-NCA+B on every seed ($1.15\times$), MS-PI-NCA+B on three and the FNO on every seed, whereas the ResNet improves on three seeds, is worse on one and fails on the fifth (error $2.0$). At each model's better setting both bounded flux models remain more accurate than the ResNet on every seed ($1.37\times$ and $1.32\times$) and than the FNO ($1.85\times$ and $1.78\times$); with both at $3\times10^{-3}$, each bounded flux model is more accurate than the ResNet on every seed, including the four on which the ResNet trains stably. On advection--diffusion the U-Net's gain does not hold over five seeds ($1.06\times$ $[0.57,1.84]$, three of five), and PI-NCA remains more accurate than the U-Net at its better setting on every seed ($2.19\times$). On Navier--Stokes we trained the standard NCA and PI-NCA at $3\times10^{-3}$ on the ten seeds of the confirmation group. The higher rate leaves PI-NCA unchanged ($0.99\times$ $[0.97,1.01]$), and it remains more accurate than the identity floor on every seed ($1.15\times$). The standard NCA has a lower error than the identity floor on eight of ten seeds, by a median of 7\%, but on the other two its error exceeds 1 ($3.0$ and $2.1$), so over ten seeds it is still not consistently better than the floor ($0.58$ $[0.33,1.09]$ in the notation of Table~\ref{tab:claims}, $p_{\mathrm{seed}}=0.50$). At more seeds, no comparison in Table~\ref{tab:claims} changes direction.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{fig_recipe.pdf}
+  \caption{\textbf{Sensitivity to the training recipe} (recipe sweep, seed 1). Each marker is one model's error at a three times higher learning rate (circles) or with cosine decay of the shared rate (triangles), divided by its error under the shared recipe. Most changes stay within $\pm30\%$. At each model's best setting, the only ordering of Table~\ref{tab:claims} that reverses on this seed is the standard NCA against the identity floor on Navier--Stokes, and it does not hold over ten seeds (text). Values per model in Table~\ref{tab:sweep}.}
+  \label{fig:recipe}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.55\linewidth]{fig_stability.pdf}
+  \caption{\textbf{Guard-free rollouts on Cahn--Hilliard} (exploratory stress group, $16^2$, eight ICs, 96 steps). A rollout fails when it becomes non-finite or exceeds ten times the reference range. Bounded models cannot exceed that threshold by construction, so their survival shows only that the unbounded models leave the range.}
+  \label{fig:stability}
+\end{figure}
+
+\subsection{Generalisation and robustness}
+\label{sec:ood}
+
+\paragraph{Rank stability.} Varying the grid ($24,32,48$), the training horizon ($4,8,12$) and the training budget ($300,600,1200$ steps) one at a time for six representative models (one seed; Table~\ref{tab:scaling}), a flux-form model (PI-NCA or MS-PI-NCA, without the restoration) has the lowest Cahn--Hilliard error at all nine settings, the FNO at all nine on Navier--Stokes, and the FNO at eight of nine on heat. Orderings below the winner change most on Navier--Stokes along the training horizon (Kendall $\tau=0.07$).
+
+\paragraph{Domain-size and resolution transfer.} Models trained on one grid were evaluated on $48^2$ without retraining (one seed; Table~\ref{tab:resolution}). For heat and Allen--Cahn the cell spacing is fixed, so a larger grid is a larger periodic domain at the same resolution. Local rules are translation-equivariant and transfer naturally (PI-NCA's heat error rises by at most $1.7\times$), whereas the FNO trained on $16^2$ degrades by more than two orders of magnitude because its retained modes are tied to the training domain. This is a property of local versus domain-bound parameterisations, not a general robustness advantage. On Navier--Stokes the domain is fixed and a larger grid is a finer resolution; there the FNO transfers well ($1.05\times$) and MS-PI-NCA degrades by $1.8\times$. The local stencils are tied to the training cell size and carry no resolution-invariance guarantee.
+
+\paragraph{Distribution shift.} Under shifts of amplitude, feature scale, spectral roughness, coefficient and horizon (briefly trained models, one seed; Table~\ref{tab:ood}), a flux-form model has the lowest heat error under five of seven shifts, and the U-Net is the most robust on Navier--Stokes under six of seven. These models were trained for only 40 steps at $16^2$, so the table indicates direction rather than magnitude.
+
+\subsection{Replication at a larger grid and in three dimensions}
+\label{sec:replication}
+
+An independent run at $64^2$ (2,000 steps, batch 64, three seeds) trained the six flux-form models, the standard NCA and both FNOs; it did not include the convolutional baselines or the identity floor, and complete records exist for eight phenomena (heat and Allen--Cahn are incomplete). Table~\ref{tab:rep64} compares it with the $48^2$ run using the batch-level estimator this run recorded. The replication is mixed. PI-NCA again has the lowest error on shallow water and is $3\times$ more accurate than the FNO on advection--diffusion, and on Cahn--Hilliard the unbounded flux models stay accurate ($0.35$--$0.41$) while the FNO and the standard NCA diverge under the guard. But the other flux variants are not better than the standard NCA on shallow water at this grid (MC-PI-NCA $0.012$ against $0.011$), and MC-PI-NCA's three seeds disagree strongly (its standard deviation exceeds its mean), consistent with the seed sensitivity seen at $48^2$. The three-dimensional suite (single seed, no convolutional baselines; Table~\ref{tab:threeD}) is directionally consistent with the two-dimensional results: the FNO leads on heat, advection--diffusion and Allen--Cahn, a flux-form model is second on heat and advection--diffusion and $3$--$6\times$ more accurate than the standard NCA there, and on Gray--Scott and Nagumo the standard NCA leads.
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Replication at $64^2$} (2,000 training steps, batch 64, three seeds; nine models). Entries are the batch-level relative $L_2$ error at the end of the rollout, which differs from the per-IC mean of Table~\ref{tab:matrix}; the last two rows compare winners with the $48^2$ run under the same estimator and model set. Bold: best of the nine. $^{*}$: cell completed with one seed. No identity floor was run at this grid.}
+\label{tab:rep64}
+\small
+\resizebox{\linewidth}{!}{%
+%%TABLE:rep64%%
+}
+\end{table}
+
+\subsection{Cost}
+\label{sec:cost}
+
+\paragraph{Parameters are not compute.} Table~\ref{tab:flops} gives analytic per-cell FLOPs per step from the layer shapes in the code (the recomputed parameter counts match the trained models exactly). PI-NCA needs $8.9$ kFLOP per cell per step, the FNO $12.2$ ($1.4\times$), the U-Net $125$ ($14\times$) and the ResNet $148$ ($17\times$). The FNO's $130\times$ larger parameter count reflects spectral weights that act on only 64 Fourier modes and add little per-cell work. The fair statement of PI-NCA's efficiency is therefore about storage and locality, not arithmetic: it matches or beats the FNO on shallow water at similar per-cell cost, with two orders of magnitude fewer stored weights and no global communication in the unbounded configuration.
+
+\paragraph{Against the solver.} Under a common timing procedure (jitted, warmed up, batch 8; Table~\ref{tab:teacher}) the reference solver is faster per step than the standard NCA on eight of ten phenomena and faster than the FNO on all ten. The benchmark's inference timer reports lower latencies for the compact models, for example 1.22\,ms per step for PI-NCA on heat against the solver's 1.64\,ms (Table~\ref{tab:heatpanel}), but it also attributes 3.0\,ms to the identity emulator, which performs no computation. At these grid sizes timings are dominated by dispatch overhead, so we make no speed claim in either direction. On heat PI-NCA trains in 13\,s and the FNO in 108\,s under the shared protocol.
+
+\paragraph{Against a physics-informed network.} On 32 held-out heat initial conditions at $32^2$, MS-PI-NCA (trained once) reaches an error of $0.0153$ [$0.0144$, $0.0165$] in 28.9\,s of total wall-clock time, and a PINN \citep{raissi2019pinn} trained separately for each initial condition reaches $0.124$ [$0.118$, $0.129$] in 12,474\,s; the emulator is more accurate on all 32 conditions. The solver needs 0.019\,s per condition. The two paradigms have different cost structures, so this settles direction rather than efficiency.
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Parameters and analytic per-cell compute} at $48^2$ for one field. FLOPs are twice the multiply-accumulates of every convolution at the resolution its layer runs at, plus forward and inverse real FFTs ($2.5N\log_2N$ flops per channel each) and spectral mixing for Fourier layers. Bounded variants add $O(1)$ work per cell.}
+\label{tab:flops}
+\small
+%%TABLE:flops%%
+\end{table}
+
+\subsection{Where the conservation prior does not fit}
+\label{sec:fail}
+
+\emph{Reactions that create or destroy the field.} On Nagumo and FitzHugh--Nagumo the flux-form models show little useful predictive improvement: they match the identity floor on Nagumo and improve only modestly over it on FitzHugh--Nagumo ($0.99$ against $1.14$). On Gray--Scott the compact PI-NCA is worse than the floor; the head swap attributes this directly to the constraint, and Figure~\ref{fig:source} shows that these are the phenomena whose references change their totals most. \emph{Global coupling.} On Navier--Stokes the global models lead and purely local flux models rank seventh to twelfth, although every one of them beats the floor, which the standard NCA does not; wider perception narrows the gap. \emph{Allen--Cahn.} All local models, flux-form or not, improve on the identity floor by at most 22\%, while the spectral hybrid SF-PI-NCA is the most accurate model ($0.0038$, against $0.0089$ for the FNO). Because the reference total changes by only $10^{-3}$, the constraint is nearly inactive, and SF-PI-NCA's success is consistent with that. Why every local learner stalls on a target that is nearly pointwise is not resolved; it may be an optimisation or initial-condition effect (the initial conditions already sit in the potential wells), and we do not use Allen--Cahn as evidence for or against conservation. \emph{Wave.} Every learned model except the standard NCA lies within 18\% of the best ($0.0129$--$0.0153$), so wave does not discriminate strongly between architectures at this resolution, and the flux head can only approximate its $u$ update.
+
+%=====================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{A working hypothesis for practitioners.} Within the periodic systems tested, the evidence supports a short guide (Figure~\ref{fig:guide}), which we offer as a hypothesis rather than a rule. If each chosen variable obeys a source-free balance law, a flux head with one flux pair per field is preferable to a free increment on the same backbone, and it eliminates structural drift in exact arithmetic, before any subsequent modification of the state such as a guard or clip. Whether it is preferable to other conservative parameterisations depends on the target: under the main protocol PI-NCA was more accurate than a facewise network on shallow water and less accurate on Cahn--Hilliard, and it was much more accurate than imposing the totals by projection. If the reference confines the state to a hard range, limit the fluxes locally, the most accurate option we tested, or clip and restore the total; otherwise leave the restoration off. If the dynamics create or destroy the quantity, do not impose the constraint; a flux head plus a learned source term is the natural extension and was not tested for NCAs. If the dynamics are globally coupled, expect a gap to global models.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{fig_guide.pdf}
+  \caption{\textbf{When to use the conservation prior}: a working hypothesis supported by the measurements in Section~\ref{sec:results} for periodic systems with known conserved variables.}
+  \label{fig:guide}
+\end{figure}
+
+\paragraph{What the automaton contributes.} The controls separate two things that are easy to conflate. The flux head with a fixed divergence is responsible for exact conservation and for the accuracy changes on conservative and reactive dynamics; on shallow water it attaches to spectral and convolutional backbones with similar effect. The cellular automaton contributes a compact, homogeneous and strictly local rule: a few thousand stored weights, a 15-cell update neighbourhood, no global communication in the unbounded configuration, and natural transfer to larger periodic domains. These are properties of the backbone, not of the conservation law. The facewise FINN-style network is also compact (4,672 parameters) and strictly local, with a five-cell update neighbourhood, and under the main protocol was more accurate than PI-NCA on Cahn--Hilliard and less accurate on shallow water; we did not test its transfer to other grid sizes. The prior also assumes that the conserved variables are known in advance; where they are not, approaches that learn invariants from data are the relevant alternative \citep{alet2021noether,liu2021machine}.
+
+\paragraph{Limitations.}
+\label{sec:limits}
+(i)~All domains are periodic and regular; non-periodic boundaries need explicit boundary fluxes. (ii)~Uncertainty rests on five or ten training seeds, which limits the attainable significance; the main-protocol controls have five seeds, and the head-transfer, three-dimensional and stress experiments and the recipe sweep have one or two seeds and are exploratory; the recipe comparisons that the sweep moved were repeated at five or ten seeds. (iii)~No model received per-architecture tuning in the main matrix, the learning rate is held constant without decay or averaging, and the full ResNet saw half as many training samples; rankings are specific to this recipe, although the checks of Section~\ref{sec:recipe} (a higher learning rate and a cosine schedule, with the comparisons they moved repeated at five or ten seeds) reverse none of the orderings in Table~\ref{tab:claims}. (iv)~Our FINN-style model is a re-implementation applied unchanged to every phenomenon, not a reproduction of the original equation-specific models. (v)~The linear targets are exactly representable by a $3\times3$ stencil, so their rankings measure optimisation under a fixed budget. (vi)~The Cahn--Hilliard target is a clipped, under-resolved discrete map that conserves only approximately; we measured neither its free energy nor coarsening statistics, and the restoration conserves mass, not free energy. (vii)~The Navier--Stokes reference diverges on about 6\% of initial conditions, which affects both training targets and evaluation. (viii)~Primary evaluation uses end-of-rollout error and drift. Apart from the error-growth curves of Figure~\ref{fig:growth} and one spectral diagnostic on heat (55\% of PI-NCA's residual energy lies in the upper half of the spectrum, against 4\% for the FNO), systematic physical diagnostics (energy and enstrophy, positivity, maximum-principle violations) and long-horizon accuracy were not evaluated. (ix)~No symmetry priors are imposed, and models are not conditioned on PDE coefficients. (x)~All computations are in single precision; drift was not measured in double precision or as a function of rollout length beyond the illustrations in Figure~\ref{fig:rollouts}.
+
+\subsubsection*{Broader impact statement}
+This work concerns numerical benchmarks for learned PDE emulators and involves no human subjects or personal data. The main foreseeable risk is that a learned surrogate is mistaken for a validated simulator. To reduce that risk we report the reference solvers' own errors, what they conserve and where they fail, state that we make no speed claim over the solvers, and identify the experiments that are exploratory. Use in safety-critical simulation would require application-specific validation well beyond this study.
+
+%=====================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+Changing what a neural cellular automaton predicts, from a state increment to a flux whose discrete divergence updates the state, preserves every field's total in exact arithmetic, and to single-precision round-off in rollouts that no guard or clip modifies, and, on a matched backbone, changes accuracy in the direction predicted by whether the target conserves that total. With uncertainty estimated over independently trained seeds, the clearest benefit is on a coupled conservation law, shallow water, where compact flux models are the most accurate models tested at a per-cell cost similar to an FNO's. Elsewhere the picture is more qualified: the Cahn--Hilliard lead depends on the bound, which lifts clipped convolutional baselines to the same accuracy, although flux models with a local flux limiter are the most accurate we trained there; heat shows at most a small advantage over small convolutional networks; and reactive dynamics are harmed. The benefit belongs to the flux head rather than to the automaton, and comes from updating by a divergence rather than from conserving the totals as such; a facewise finite-volume network is stronger at matched size on Cahn--Hilliard but not on shallow water. Conservation by construction is therefore best viewed as a prior to be matched to the structure of the target, and cellular automata as a compact, strictly local setting in which that prior can be studied.
+
+\subsubsection*{Reproducibility statement}
+The update rules, the restoration step and the training objective are specified in Section~\ref{sec:method}; solver equations, coefficients and time steps in Table~\ref{tab:pdes}; initial-condition families in Table~\ref{tab:ics}; architectures, parameter counts and per-cell compute in Section~\ref{sec:setup} and Table~\ref{tab:flops}; and the experiment groups in Table~\ref{tab:scales}. Every table and figure is generated by scripts that read the saved per-initial-condition errors (stored seed-major, which is what makes the seed-level analysis possible) or run the reference solvers deterministically; the bootstrap intervals and sign-flip tests are recomputed from those files. An anonymised copy of the code, configurations, saved results and analysis scripts is provided to the reviewers and will be released with the camera-ready version.
+
+%=====================================================================
+\bibliographystyle{tmlr}
+\begin{thebibliography}{60}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\doi}[1]{doi:\,\href{https://doi.org/#1}{\detokenize{#1}}}
+
+\bibitem[Alet et~al.(2021)Alet, Doblar, Zhou, Tenenbaum, Kawaguchi, and Finn]{alet2021noether}
+Ferran Alet, Dylan Doblar, Allan Zhou, Joshua~B. Tenenbaum, Kenji Kawaguchi, and Chelsea Finn.
+\newblock Noether networks: Meta-learning useful conserved quantities.
+\newblock In \emph{Advances in Neural Information Processing Systems}, volume~34, 2021.
+
+\bibitem[Bar-Sinai et~al.(2019)Bar-Sinai, Hoyer, Hickey, and Brenner]{barsinai2019discretizations}
+Yohai Bar-Sinai, Stephan Hoyer, Jason Hickey, and Michael~P. Brenner.
+\newblock Learning data-driven discretizations for partial differential equations.
+\newblock \emph{Proceedings of the National Academy of Sciences}, 116\penalty0 (31):\penalty0 15344--15349, 2019.
+\newblock \doi{10.1073/pnas.1814058116}.
+
+\bibitem[Beucler et~al.(2021)Beucler, Pritchard, Rasp, Ott, Baldi, and Gentine]{beucler2021enforcing}
+Tom Beucler, Michael Pritchard, Stephan Rasp, Jordan Ott, Pierre Baldi, and Pierre Gentine.
+\newblock Enforcing analytic constraints in neural networks emulating physical systems.
+\newblock \emph{Physical Review Letters}, 126\penalty0 (9):\penalty0 098302, 2021.
+\newblock \doi{10.1103/PhysRevLett.126.098302}.
+
+\bibitem[Boris \& Book(1973)Boris and Book]{boris1973flux}
+Jay~P. Boris and David~L. Book.
+\newblock Flux-corrected transport. {I}. {SHASTA}, a fluid transport algorithm that works.
+\newblock \emph{Journal of Computational Physics}, 11\penalty0 (1):\penalty0 38--69, 1973.
+\newblock \doi{10.1016/0021-9991(73)90147-2}.
+
+\bibitem[Bradley et~al.(2019)Bradley, Bosler, Guba, Taylor, and Barnett]{bradley2019caas}
+Andrew~M. Bradley, Peter~A. Bosler, Oksana Guba, Mark~A. Taylor, and Gregory~A. Barnett.
+\newblock Communication-efficient property preservation in tracer transport.
+\newblock \emph{SIAM Journal on Scientific Computing}, 41\penalty0 (3):\penalty0 C161--C193, 2019.
+\newblock \doi{10.1137/18M1165414}.
+
+\bibitem[Brandstetter et~al.(2022)Brandstetter, Worrall, and Welling]{brandstetter2022message}
+Johannes Brandstetter, Daniel Worrall, and Max Welling.
+\newblock Message passing neural {PDE} solvers.
+\newblock In \emph{International Conference on Learning Representations}, 2022.
+
+\bibitem[Gilpin(2019)]{gilpin2019cellular}
+William Gilpin.
+\newblock Cellular automata as convolutional neural networks.
+\newblock \emph{Physical Review E}, 100\penalty0 (3):\penalty0 032402, 2019.
+\newblock \doi{10.1103/PhysRevE.100.032402}.
+
+\bibitem[Greydanus et~al.(2019)Greydanus, Dzamba, and Yosinski]{greydanus2019hamiltonian}
+Sam Greydanus, Misko Dzamba, and Jason Yosinski.
+\newblock Hamiltonian neural networks.
+\newblock In \emph{Advances in Neural Information Processing Systems}, volume~32, 2019.
+
+\bibitem[Hansen et~al.(2024)Hansen, Maddix, Alizadeh, Gupta, and Mahoney]{hansen2023probconserv}
+Derek Hansen, Danielle~C. Maddix, Shima Alizadeh, Gaurav Gupta, and Michael~W. Mahoney.
+\newblock Learning physical models that can respect conservation laws.
+\newblock \emph{Physica D: Nonlinear Phenomena}, 457:\penalty0 133952, 2024.
+\newblock \doi{10.1016/j.physd.2023.133952}. Conference version in ICML 2023.
+
+\bibitem[He et~al.(2016)He, Zhang, Ren, and Sun]{he2016deep}
+Kaiming He, Xiangyu Zhang, Shaoqing Ren, and Jian Sun.
+\newblock Deep residual learning for image recognition.
+\newblock In \emph{IEEE Conference on Computer Vision and Pattern Recognition (CVPR)}, pp.\ 770--778, 2016.
+\newblock \doi{10.1109/CVPR.2016.90}.
+
+\bibitem[Herde et~al.(2024)Herde, Raoni{\'c}, Rohner, K{\"a}ppeli, Molinaro, de~B{\'e}zenac, and Mishra]{herde2024poseidon}
+Maximilian Herde, Bogdan Raoni{\'c}, Tobias Rohner, Roger K{\"a}ppeli, Roberto Molinaro, Emmanuel de~B{\'e}zenac, and Siddhartha Mishra.
+\newblock Poseidon: Efficient foundation models for {PDE}s.
+\newblock In \emph{Advances in Neural Information Processing Systems}, volume~37, 2024.
+
+\bibitem[Horie \& Mitsume(2024)Horie and Mitsume]{horie2024graph}
+Masanobu Horie and Naoto Mitsume.
+\newblock Graph neural {PDE} solvers with conservation and similarity-equivariance.
+\newblock In \emph{International Conference on Machine Learning (ICML)}, 2024.
+
+\bibitem[Karlbauer et~al.(2022)Karlbauer, Praditia, Otte, Oladyshkin, Nowak, and Butz]{karlbauer2022composing}
+Matthias Karlbauer, Timothy Praditia, Sebastian Otte, Sergey Oladyshkin, Wolfgang Nowak, and Martin~V. Butz.
+\newblock Composing partial differential equations with physics-aware neural networks.
+\newblock In \emph{International Conference on Machine Learning (ICML)}, 2022.
+
+\bibitem[Kochkov et~al.(2021)Kochkov, Smith, Alieva, Wang, Brenner, and Hoyer]{kochkov2021machine}
+Dmitrii Kochkov, Jamie~A. Smith, Ayya Alieva, Qing Wang, Michael~P. Brenner, and Stephan Hoyer.
+\newblock Machine learning--accelerated computational fluid dynamics.
+\newblock \emph{Proceedings of the National Academy of Sciences}, 118\penalty0 (21):\penalty0 e2101784118, 2021.
+\newblock \doi{10.1073/pnas.2101784118}.
+
+\bibitem[Koehler et~al.(2024)Koehler, Niedermayr, Westermann, and Thuerey]{koehler2024apebench}
+Felix Koehler, Simon Niedermayr, R{\"u}diger Westermann, and Nils Thuerey.
+\newblock {APEBench}: A benchmark for autoregressive neural emulators of {PDE}s.
+\newblock In \emph{Advances in Neural Information Processing Systems}, volume~37, 2024.
+
+\bibitem[Kovachki et~al.(2023)Kovachki, Li, Liu, Azizzadenesheli, Bhattacharya, Stuart, and Anandkumar]{kovachki2023neural}
+Nikola Kovachki, Zongyi Li, Burigede Liu, Kamyar Azizzadenesheli, Kaushik Bhattacharya, Andrew Stuart, and Anima Anandkumar.
+\newblock Neural operator: Learning maps between function spaces with applications to {PDE}s.
+\newblock \emph{Journal of Machine Learning Research}, 24\penalty0 (89):\penalty0 1--97, 2023.
+
+\bibitem[Krishnapriyan et~al.(2021)Krishnapriyan, Gholami, Zhe, Kirby, and Mahoney]{krishnapriyan2021failure}
+Aditi~S. Krishnapriyan, Amir Gholami, Shandian Zhe, Robert~M. Kirby, and Michael~W. Mahoney.
+\newblock Characterizing possible failure modes in physics-informed neural networks.
+\newblock In \emph{Advances in Neural Information Processing Systems}, volume~34, 2021.
+
+\bibitem[LeVeque(2002)]{leveque2002finite}
+Randall~J. LeVeque.
+\newblock \emph{Finite Volume Methods for Hyperbolic Problems}.
+\newblock Cambridge University Press, 2002.
+\newblock \doi{10.1017/CBO9780511791253}.
+
+\bibitem[Li et~al.(2021)Li, Kovachki, Azizzadenesheli, Liu, Bhattacharya, Stuart, and Anandkumar]{li2021fno}
+Zongyi Li, Nikola Kovachki, Kamyar Azizzadenesheli, Burigede Liu, Kaushik Bhattacharya, Andrew Stuart, and Anima Anandkumar.
+\newblock Fourier neural operator for parametric partial differential equations.
+\newblock In \emph{International Conference on Learning Representations}, 2021.
+
+\bibitem[Li et~al.(2024)Li, Zheng, Kovachki, Jin, Chen, Liu, Azizzadenesheli, and Anandkumar]{li2024pino}
+Zongyi Li, Hongkai Zheng, Nikola Kovachki, David Jin, Haoxuan Chen, Burigede Liu, Kamyar Azizzadenesheli, and Anima Anandkumar.
+\newblock Physics-informed neural operator for learning partial differential equations.
+\newblock \emph{ACM/IMS Journal of Data Science}, 1\penalty0 (3):\penalty0 1--27, 2024.
+\newblock \doi{10.1145/3648506}.
+
+\bibitem[Lippe et~al.(2023)Lippe, Veeling, Perdikaris, Turner, and Brandstetter]{lippe2023refiner}
+Phillip Lippe, Bastiaan~S. Veeling, Paris Perdikaris, Richard~E. Turner, and Johannes Brandstetter.
+\newblock {PDE-Refiner}: Achieving accurate long rollouts with neural {PDE} solvers.
+\newblock In \emph{Advances in Neural Information Processing Systems}, volume~36, 2023.
+
+\bibitem[Liu et~al.(2026{\natexlab{a}})Liu, Li, Gelb, and Lee]{liu2026entropy}
+Lizuo Liu, Tongtong Li, Anne Gelb, and Yoonsang Lee.
+\newblock Entropy stable conservative flux form neural networks.
+\newblock \emph{Journal of Scientific Computing}, 2026{\natexlab{a}}.
+\newblock \doi{10.1007/s10915-026-03210-1}.
+
+\bibitem[Liu et~al.(2026{\natexlab{b}})Liu, Zhang, and Gelb]{liu2026neural}
+Lizuo Liu, Lu~Zhang, and Anne Gelb.
+\newblock Neural entropy-stable conservative flux form neural networks for learning hyperbolic conservation laws.
+\newblock \emph{Journal of Computational Physics}, 2026{\natexlab{b}}.
+\newblock \doi{10.1016/j.jcp.2026.114719}.
+
+\bibitem[Liu et~al.(2024)Liu, Fan, Zeng, Kl{\"o}wer, Zhang, and Yu]{liu2024clawno}
+Ning Liu, Yiming Fan, Xianyi Zeng, Milan Kl{\"o}wer, Lu~Zhang, and Yue Yu.
+\newblock Harnessing the power of neural operators with automatically encoded conservation laws.
+\newblock In \emph{International Conference on Machine Learning (ICML)}, PMLR 235, pp.\ 30965--30997, 2024.
+
+\bibitem[Liu \& Tegmark(2021)Liu and Tegmark]{liu2021machine}
+Ziming Liu and Max Tegmark.
+\newblock Machine learning conservation laws from trajectories.
+\newblock \emph{Physical Review Letters}, 126\penalty0 (18):\penalty0 180604, 2021.
+\newblock \doi{10.1103/PhysRevLett.126.180604}.
+
+\bibitem[Long et~al.(2018)Long, Lu, Ma, and Dong]{long2018pdenet}
+Zichao Long, Yiping Lu, Xianzhong Ma, and Bin Dong.
+\newblock {PDE-Net}: Learning {PDE}s from data.
+\newblock In \emph{International Conference on Machine Learning (ICML)}, PMLR 80, pp.\ 3208--3216, 2018.
+
+\bibitem[Loshchilov \& Hutter(2019)Loshchilov and Hutter]{loshchilov2019decoupled}
+Ilya Loshchilov and Frank Hutter.
+\newblock Decoupled weight decay regularization.
+\newblock In \emph{International Conference on Learning Representations}, 2019.
+
+\bibitem[Lu et~al.(2021)Lu, Jin, Pang, Zhang, and Karniadakis]{lu2021deeponet}
+Lu~Lu, Pengzhan Jin, Guofei Pang, Zhongqiang Zhang, and George~Em Karniadakis.
+\newblock Learning nonlinear operators via {DeepONet} based on the universal approximation theorem of operators.
+\newblock \emph{Nature Machine Intelligence}, 3:\penalty0 218--229, 2021.
+\newblock \doi{10.1038/s42256-021-00302-5}.
+
+\bibitem[McGreivy \& Hakim(2024)McGreivy and Hakim]{mcgreivy2024weak}
+Nick McGreivy and Ammar Hakim.
+\newblock Weak baselines and reporting biases lead to overoptimism in machine learning for fluid-related partial differential equations.
+\newblock \emph{Nature Machine Intelligence}, 6:\penalty0 1256--1269, 2024.
+\newblock \doi{10.1038/s42256-024-00897-5}.
+
+\bibitem[Mordvintsev et~al.(2020)Mordvintsev, Randazzo, Niklasson, and Levin]{mordvintsev2020growing}
+Alexander Mordvintsev, Ettore Randazzo, Eyvind Niklasson, and Michael Levin.
+\newblock Growing neural cellular automata.
+\newblock \emph{Distill}, 2020.
+\newblock \doi{10.23915/distill.00023}.
+
+\bibitem[N{\'e}giar et~al.(2023)N{\'e}giar, Mahoney, and Krishnapriyan]{negiar2023hard}
+Geoffrey N{\'e}giar, Michael~W. Mahoney, and Aditi~S. Krishnapriyan.
+\newblock Learning differentiable solvers for systems with hard constraints.
+\newblock In \emph{International Conference on Learning Representations}, 2023.
+
+\bibitem[Papadopoulos \& Guichard(2025)Papadopoulos and Guichard]{papadopoulos2025mace}
+Vassilis Papadopoulos and Etienne Guichard.
+\newblock {MaCE}: General mass conserving dynamics for cellular automata.
+\newblock \emph{arXiv preprint arXiv:2507.12306}, 2025.
+
+\bibitem[Pfaff et~al.(2021)Pfaff, Fortunato, Sanchez-Gonzalez, and Battaglia]{pfaff2021mesh}
+Tobias Pfaff, Meire Fortunato, Alvaro Sanchez-Gonzalez, and Peter~W. Battaglia.
+\newblock Learning mesh-based simulation with graph networks.
+\newblock In \emph{International Conference on Learning Representations}, 2021.
+
+\bibitem[Plantec et~al.(2025)Plantec, Hamon, Etcheverry, Chan, Oudeyer, and Moulin-Frier]{plantec2025flowlenia}
+Erwan Plantec, Gautier Hamon, Mayalen Etcheverry, Bert Wang-Chak Chan, Pierre-Yves Oudeyer, and Cl{\'e}ment Moulin-Frier.
+\newblock Flow-{L}enia: Emergent evolutionary dynamics in mass conservative continuous cellular automata.
+\newblock \emph{Artificial Life}, 31\penalty0 (2):\penalty0 228--248, 2025.
+\newblock \doi{10.1162/artl_a_00471}.
+
+\bibitem[Praditia et~al.(2021)Praditia, Karlbauer, Otte, Oladyshkin, Butz, and Nowak]{praditia2021finn}
+Timothy Praditia, Matthias Karlbauer, Sebastian Otte, Sergey Oladyshkin, Martin~V. Butz, and Wolfgang Nowak.
+\newblock Finite volume neural network: Modeling subsurface contaminant transport.
+\newblock In \emph{ICLR 2021 Workshop on Deep Learning for Simulation (SimDL)}, 2021.
+\newblock arXiv:2104.06010.
+
+\bibitem[Raissi et~al.(2019)Raissi, Perdikaris, and Karniadakis]{raissi2019pinn}
+Maziar Raissi, Paris Perdikaris, and George~Em Karniadakis.
+\newblock Physics-informed neural networks: A deep learning framework for solving forward and inverse problems involving nonlinear partial differential equations.
+\newblock \emph{Journal of Computational Physics}, 378:\penalty0 686--707, 2019.
+\newblock \doi{10.1016/j.jcp.2018.10.045}.
+
+\bibitem[Richardson et~al.(2024)Richardson, Antal, Blythe, and Schumacher]{richardson2024patterns}
+Alex~D. Richardson, Tibor Antal, Richard~A. Blythe, and Linus~J. Schumacher.
+\newblock Learning spatio-temporal patterns with neural cellular automata.
+\newblock \emph{PLOS Computational Biology}, 20\penalty0 (4):\penalty0 e1011589, 2024.
+\newblock \doi{10.1371/journal.pcbi.1011589}.
+
+\bibitem[Richter-Powell et~al.(2022)Richter-Powell, Lipman, and Chen]{richterpowell2022conservation}
+Jack Richter-Powell, Yaron Lipman, and Ricky T.~Q. Chen.
+\newblock Neural conservation laws: A divergence-free perspective.
+\newblock In \emph{Advances in Neural Information Processing Systems}, volume~35, 2022.
+
+\bibitem[Ronneberger et~al.(2015)Ronneberger, Fischer, and Brox]{ronneberger2015unet}
+Olaf Ronneberger, Philipp Fischer, and Thomas Brox.
+\newblock {U-Net}: Convolutional networks for biomedical image segmentation.
+\newblock In \emph{Medical Image Computing and Computer-Assisted Intervention (MICCAI)}, LNCS 9351, pp.\ 234--241, 2015.
+
+\bibitem[Saha \& Wang(2026)Saha and Wang]{saha2026timestepping}
+Esha Saha and Hao Wang.
+\newblock Learning {PDE} time-stepping with neural cellular automata.
+\newblock \emph{arXiv preprint arXiv:2608.30328}, 2026.
+
+\bibitem[Sanchez-Gonzalez et~al.(2020)Sanchez-Gonzalez, Godwin, Pfaff, Ying, Leskovec, and Battaglia]{sanchezgonzalez2020learning}
+Alvaro Sanchez-Gonzalez, Jonathan Godwin, Tobias Pfaff, Rex Ying, Jure Leskovec, and Peter~W. Battaglia.
+\newblock Learning to simulate complex physics with graph networks.
+\newblock In \emph{International Conference on Machine Learning (ICML)}, PMLR 119, pp.\ 8459--8468, 2020.
+
+\bibitem[Takamoto et~al.(2022)Takamoto, Praditia, Leiteritz, MacKinlay, Alesiani, Pfl{\"u}ger, and Niepert]{takamoto2022pdebench}
+Makoto Takamoto, Timothy Praditia, Raphael Leiteritz, Dan MacKinlay, Francesco Alesiani, Dirk Pfl{\"u}ger, and Mathias Niepert.
+\newblock {PDEBench}: An extensive benchmark for scientific machine learning.
+\newblock In \emph{Advances in Neural Information Processing Systems (Datasets and Benchmarks Track)}, volume~35, 2022.
+
+\bibitem[Tes{\'a}n et~al.(2026)Tes{\'a}n, Iparraguirre, Gonz{\'a}lez, Martins, and Cueto]{tesan2026underreaching}
+Lucas Tes{\'a}n, Mikel~M. Iparraguirre, David Gonz{\'a}lez, Pedro Martins, and El{\'i}as Cueto.
+\newblock On the under-reaching phenomenon in message passing neural {PDE} solvers: Revisiting the {CFL} condition.
+\newblock \emph{Computer Methods in Applied Mechanics and Engineering}, 449:\penalty0 118476, 2026.
+\newblock \doi{10.1016/j.cma.2025.118476}.
+
+\bibitem[Um et~al.(2020)Um, Brand, Fei, Holl, and Thuerey]{um2020solver}
+Kiwon Um, Robert Brand, Yun~(Raymond) Fei, Philipp Holl, and Nils Thuerey.
+\newblock Solver-in-the-loop: Learning from differentiable physics to interact with iterative {PDE}-solvers.
+\newblock In \emph{Advances in Neural Information Processing Systems}, volume~33, pp.\ 6111--6122, 2020.
+
+\bibitem[Wang et~al.(2021)Wang, Wang, and Perdikaris]{wang2021physics}
+Sifan Wang, Hanwen Wang, and Paris Perdikaris.
+\newblock Learning the solution operator of parametric partial differential equations with physics-informed {DeepONets}.
+\newblock \emph{Science Advances}, 7\penalty0 (40):\penalty0 eabi8605, 2021.
+\newblock \doi{10.1126/sciadv.abi8605}.
+
+\bibitem[Wang et~al.(2024)Wang, Sankaran, and Perdikaris]{wang2024respecting}
+Sifan Wang, Shyam Sankaran, and Paris Perdikaris.
+\newblock Respecting causality for training physics-informed neural networks.
+\newblock \emph{Computer Methods in Applied Mechanics and Engineering}, 421:\penalty0 116813, 2024.
+\newblock \doi{10.1016/j.cma.2024.116813}.
+
+\bibitem[Yu \& Koltun(2016)Yu and Koltun]{yu2016multiscale}
+Fisher Yu and Vladlen Koltun.
+\newblock Multi-scale context aggregation by dilated convolutions.
+\newblock In \emph{International Conference on Learning Representations}, 2016.
+
+\bibitem[Zalesak(1979)]{zalesak1979fully}
+Steven~T. Zalesak.
+\newblock Fully multidimensional flux-corrected transport algorithms for fluids.
+\newblock \emph{Journal of Computational Physics}, 31\penalty0 (3):\penalty0 335--362, 1979.
+\newblock \doi{10.1016/0021-9991(79)90051-2}.
+
+\bibitem[Zhang \& Shu(2010)Zhang and Shu]{zhang2010maximum}
+Xiangxiong Zhang and Chi-Wang Shu.
+\newblock On maximum-principle-satisfying high order schemes for scalar conservation laws.
+\newblock \emph{Journal of Computational Physics}, 229\penalty0 (9):\penalty0 3091--3120, 2010.
+\newblock \doi{10.1016/j.jcp.2009.12.030}.
+
+\end{thebibliography}
+
+%=====================================================================
+\appendix
+
+\section{Supplementary results}
+\label{app:extra}
+
+\begin{table}[!htbp]
+\centering
+\caption{\textbf{PI-NCA against the standard NCA at the seed level} (main matrix, five seeds, eight ICs each). Errors: mean over seeds $\pm$ standard deviation of per-seed means. Ratio with hierarchical bootstrap 95\% interval (bold: excludes 1). ``Seeds'': seeds on which PI-NCA has the lower mean error. With five seeds the smallest attainable $p_{\mathrm{seed}}$ is 0.0625. PI-NCA uses 4,576 parameters for one field against the NCA's 6,784, so the two differ in width as well as head.}
+\label{tab:vsnca}
+\small
+%%TABLE:vsnca%%
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{\textbf{Seed-to-seed variation} (main matrix): coefficient of variation (standard deviation divided by mean) of the five per-seed mean errors, for every model and phenomenon.}
+\label{tab:seedcv}
+\small
+\resizebox{\linewidth}{!}{%
+%%TABLE:seedcv%%
+}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{\textbf{Independent runs of the identical 4,576-parameter PI-NCA architecture on heat} (seeds 0--4; per-seed mean error). The runs differ in their parameter-initialisation streams and, for the confirmation run, only in non-deterministic GPU arithmetic.}
+\label{tab:replicates}
+\small
+%%TABLE:replicates%%
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{\textbf{End-of-rollout drift normalised by the field scale} $\sum|s|$ (main matrix, five seeds; drift lumped over fields, as recorded). The last two rows give the reference solver's own change over the same horizon and the float32 summation floor. Unbounded flux models drift on Cahn--Hilliard because the divergence guard clamps their states.}
+\label{tab:drift}
+\small
+%%TABLE:drift%%
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{\textbf{Per-field drift on shallow water} (seed 0, the only seed for which per-field values were recorded): absolute drift and, in parentheses, drift normalised by that field's scale $\sum|s|$.}
+\label{tab:swfield}
+\small
+%%TABLE:swfield%%
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{\textbf{Navier--Stokes with the diverged-reference initial conditions excluded} (confirmation group, ten seeds). On 5 of the 80 evaluation ICs the reference solver diverges within 48 steps and every model's error is about 0.98; the clean column excludes them.}
+\label{tab:nsclean}
+\small
+%%TABLE:nsclean%%
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{\textbf{Initial-condition families.} $L$ is the grid size; ``blobs'' are periodic sums of Gaussian bumps with random centres, a random count and random amplitudes. Training states are pre-seeded by ten solver steps (except Cahn--Hilliard); evaluation states are not.}
+\label{tab:ics}
+\small
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}l l@{}}
+\toprule
+Phenomenon & Initial condition \\
+\midrule
+Heat, advection--diffusion & 3--5 blobs, amplitude $U[5,10]$, width $0.08L$ \\
+Wave & $u$: 3--5 blobs, amplitude $U[2,5]$, width $0.10L$; $v=0$ \\
+Shallow water & $h=1+$ 2--4 blobs, amplitude $U[0.15,0.5]$, width $0.10L$; $hu=hv=0$ \\
+Cahn--Hilliard & $3\times3$ box-smoothed $\mathcal{N}(0,0.4^2)$ noise, clipped to $[-0.99,0.99]$ \\
+Allen--Cahn & $\mathrm{sign}(\mathcal{N}(0,1))+\mathcal{N}(0,0.05^2)$ per cell \\
+Navier--Stokes & 3--6 vorticity blobs, amplitude $U[-3,3]$, width $0.10L$, random global sign, mean removed \\
+Gray--Scott & $u=1$, $v=0$, with six random squares (half-width 2--8) set to $u=0.5$, $v=0.3$ \\
+Nagumo & $\mathrm{sigmoid}(3\,\cdot)$ of $3\times3$ box-smoothed $\mathcal{N}(0,0.5^2)$ noise \\
+FitzHugh--Nagumo & $u,v\sim\mathcal{N}(0,0.1^2)$ per cell \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{\textbf{Diagnostic panel on heat} (confirmation group, ten seeds). The 95\% interval resamples ICs only and is therefore narrower than a seed-level interval. HF frac.: share of squared residual energy in the upper half of the spatial spectrum. Growth: error at the end of the rollout divided by error at one quarter. Latency is the median of ten jitted calls after two warm-ups at batch 8; the identity emulator's 3.0\,ms shows that these timings are dominated by dispatch overhead.}
+\label{tab:heatpanel}
+\small
+\resizebox{\linewidth}{!}{%
+%%TABLE:heatpanel%%
+}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{\textbf{Exploratory head-transfer group} ($24^2$, 250 training steps, batch 8, $K=8$, 24 evaluation steps, two seeds). Not comparable in absolute terms with the main matrix. ``Conserves'' refers to each field's total; ``lumped'' conserves only the sum over fields. Drift is the end-of-rollout absolute drift. Bold: best; underlined: second.}
+\label{tab:probe}
+\small
+\resizebox{\linewidth}{!}{%
+%%TABLE:probe24%%
+}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{\textbf{Exploratory head-transfer comparisons, per seed.} Mean error of each model on each of the two seeds, ratio of means B/A, and the number of seeds on which A is better. Two seeds support only a descriptive reading.}
+\label{tab:probeseed}
+\small
+\resizebox{\linewidth}{!}{%
+%%TABLE:probeseed%%
+}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{\textbf{Guard-free stability} (exploratory stress group, $16^2$, one seed, eight ICs, 96 steps). A rollout fails once it is non-finite or exceeds ten times the reference's range; bounded models cannot reach that threshold by construction. ``Median survival'' is in steps.}
+\label{tab:stability}
+\small
+%%TABLE:stability%%
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{\textbf{Guard-free stability of clipped and limited models on Cahn--Hilliard} (same stress group and settings as Table~\ref{tab:stability}). ``+ clip'': the model's output is clipped to the reference's measured range after every step; ``+ restore'': each field's total is then restored by the capacity-proportional rule of Section~\ref{sec:method}; ``+ limiter'': the local flux limiter of Section~\ref{sec:ablation}. ``Out-of-range cells'' is the share of cells outside that range over the training horizon.}
+\label{tab:stress2}
+\small
+%%TABLE:review_stress%%
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{\textbf{Recipe sensitivity} (recipe sweep: $48^2$, 1,200 steps, batch 32, seed 1, eight held-out ICs). Mean error of seed 1 under the shared recipe (constant learning rate $10^{-3}$, from the main matrix and, for heat, Cahn--Hilliard and Navier--Stokes, the ten-seed group), at $3\times10^{-3}$, and with $10^{-3}$ decayed to zero by a cosine schedule; bold is the best of the three. ``Best / paper'' below 1 means a change helps. The full ResNet uses batch 16 in every setting, as in the main matrix.}
+\label{tab:sweep}
+\small
+%%TABLE:review_sweep%%
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{\textbf{Recipe check at more seeds} ($48^2$, 1,200 steps, batch 32, seeds 0--4, eight held-out ICs each; Navier--Stokes seeds 0--9, all ICs as recorded). Rows marked $3\times10^{-3}$ use that learning rate; the reference runs use the shared recipe on the same seeds. Rows without a mark compare each model at its better setting (lower five-seed mean). Notation as in Table~\ref{tab:claims}.}
+\label{tab:tuned}
+\small
+\resizebox{\linewidth}{!}{%
+%%TABLE:review_tuned%%
+}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{\textbf{Twenty seeds} on heat and Cahn--Hilliard: the ten seeds of the confirmation group and seeds 10--19 trained under the same protocol (160 held-out ICs). Notation as in Table~\ref{tab:claims}; the sign-flip test is exact.}
+\label{tab:seeds}
+\small
+\resizebox{\linewidth}{!}{%
+%%TABLE:review_seeds%%
+}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{\textbf{Clipped baselines in the accuracy setting} (Cahn--Hilliard, main protocol, seeds 0--4, eight held-out ICs each). (a) Every unconstrained baseline with the clip and capacity-proportional total restoration of Section~\ref{sec:method}, and PI-NCA and MS-PI-NCA with the local flux limiter of Section~\ref{sec:ablation}. (b) Seed-level comparisons; reference models from seeds 0--4 of the ten-seed group, FINN-style from Table~\ref{tab:controls}. Notation as in Table~\ref{tab:claims}.}
+\label{tab:bounds}
+\small
+(a)\par\smallskip
+%%TABLE:review_bounds%%
+\par\medskip(b)\par\smallskip
+\resizebox{\linewidth}{!}{%
+%%TABLE:review_bounds_cmp%%
+}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{\textbf{Rank stability} under one-at-a-time changes of grid, training horizon and training budget around the main operating point (one seed, 32 ICs; six models: NCA, PI-NCA, MS-PI-NCA, FNO, ResNet-S and the identity floor). Kendall's $\tau$ compares the orderings at the smallest and largest setting. The winner is listed for each of the three settings.}
+\label{tab:scaling}
+\small
+%%TABLE:scaling%%
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{\textbf{Domain-size and resolution transfer} (larger-grid run, 600 training steps, one seed). Models trained at the grid in the column header are evaluated at $48^2$ without retraining. For heat and Allen--Cahn the cell spacing is fixed, so the grid sets the domain size; for Navier--Stokes the domain is fixed, so the grid sets the resolution (Navier--Stokes values include diverged-reference ICs).}
+\label{tab:resolution}
+\small
+%%TABLE:resolution%%
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{\textbf{Distribution shift} (exploratory stress group: $16^2$, 40 training steps, 12 evaluation steps, one seed, eight ICs per shift). Entries are mean error under each shift; bold is best per row.}
+\label{tab:ood}
+\small
+%%TABLE:ood%%
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{\textbf{Three-dimensional suite} (exploratory; single seed; $24^3$ with 600 training steps and $32^3$ with 800; batch-level relative $L_2$ error). Bold: best per phenomenon and grid. Convolutional baselines and the identity floor were not part of this suite.}
+\label{tab:threeD}
+\small
+%%TABLE:threeD%%
+\end{table}
+
+\clearpage
+\section{Reference solver error and cost}
+\label{app:teacher}
+
+\begin{table}[!htbp]
+\centering
+\caption{\textbf{What the distillation target itself gets wrong} at the benchmark grid ($48^2$) and horizon (48 steps). For the linear constant-coefficient problems the periodic solution is available in closed form (spatial and temporal error); for the others the time step is refined and the observed order of accuracy is reported, which measures temporal error only at a fixed grid. The last three columns give wall-clock time per step for the solver, the standard NCA and the FNO, measured by the same procedure (jitted, warmed up, batch 8); these timings are dominated by dispatch overhead and are not directly comparable with the inference timer of Table~\ref{tab:heatpanel}.}
+\label{tab:teacher}
+\small
+%%TABLE:teacher%%
+\end{table}
+
+\end{document}

@@ -1,0 +1,15 @@
+\begin{tabular}{@{}l r r r@{}}
+\toprule
+Model & Params & Error (5 seeds) & Drift $|\Delta m|$ \\
+\midrule
+MS-PI-NCA + limiter & 5,520 & 0.253\,$\pm$\,0.0133 & $3.0\!\times\!10^{-7}$ \\
+PI-NCA + limiter & 4,576 & 0.259\,$\pm$\,0.00777 & $3.1\!\times\!10^{-7}$ \\
+ResNet + clip + restore & 74,336 & 0.339\,$\pm$\,0.0154 & $1.9\!\times\!10^{-6}$ \\
+U-Net + clip + restore & 265,104 & 0.345\,$\pm$\,0.0325 & $3.7\!\times\!10^{-6}$ \\
+ResNet-S + clip + restore & 5,364 & 0.399\,$\pm$\,0.0479 & $3.5\!\times\!10^{-6}$ \\
+NCA + clip + restore & 6,784 & 0.423\,$\pm$\,0.0429 & $4.1\!\times\!10^{-6}$ \\
+U-Net-S + clip + restore & 7,464 & 0.443\,$\pm$\,0.0681 & $2.3\!\times\!10^{-6}$ \\
+FNO + clip + restore & 592,897 & 0.663\,$\pm$\,0.00960 & $1.2\!\times\!10^{-6}$ \\
+FNO-S + clip + restore & 8,433 & 0.814\,$\pm$\,0.00592 & $2.9\!\times\!10^{-6}$ \\
+\bottomrule
+\end{tabular}

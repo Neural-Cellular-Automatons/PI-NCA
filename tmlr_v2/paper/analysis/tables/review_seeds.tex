@@ -1,0 +1,12 @@
+\begin{tabular}{@{}l l r l r r c r@{}}
+\toprule
+Phenomenon & Model A & Error A & Model B & Error B & B / A [95\% CI] & Seeds A$<$B & $p_{\mathrm{seed}}$ \\
+\midrule
+Heat & MC-PI-NCA & 0.00566\,$\pm$\,0.00549 & ResNet & 0.00791\,$\pm$\,0.00604 & 1.40 [0.78, 2.54] & 13/20 & 0.283 \\
+Heat & MC-PI-NCA & 0.00566\,$\pm$\,0.00549 & ResNet-S & 0.00746\,$\pm$\,0.00355 & 1.32 [0.85, 2.07] & 15/20 & 0.223 \\
+Heat & MC-PI-NCA & 0.00566\,$\pm$\,0.00549 & U-Net & 0.00537\,$\pm$\,0.00268 & 0.95 [0.64, 1.49] & 14/20 & 0.837 \\
+Heat & MS-PI-NCA & 0.00463\,$\pm$\,0.00256 & U-Net & 0.00537\,$\pm$\,0.00268 & \textbf{1.16 [1.02, 1.32]} & 14/20 & 0.029 \\
+Heat & PI-NCA & 0.00975\,$\pm$\,0.0152 & ResNet-S & 0.00746\,$\pm$\,0.00355 & 0.77 [0.42, 1.48] & 12/20 & 0.760 \\
+Cahn--Hilliard & MS-PI-NCA+B & 0.364\,$\pm$\,0.0292 & PI-NCA+B & 0.366\,$\pm$\,0.0279 & 1.01 [0.97, 1.05] & 10/20 & 0.799 \\
+\bottomrule
+\end{tabular}
